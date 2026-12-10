@@ -81,7 +81,7 @@ def write_status(state, message, **extra):
 
 
 def describe(rev="HEAD"):
-    return git("describe", "--tags", "--always", rev, check=False) or rev[:7]
+    return git("describe", "--tags", "--always", "--match", "v[0-9]*", rev, check=False) or rev[:7]
 
 
 def _git_error(e):

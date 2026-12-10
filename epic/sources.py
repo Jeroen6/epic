@@ -477,12 +477,17 @@ class Fetcher(threading.Thread):
             self.force = False
             self._check()
 
+    def _progress(self, p):
+        if self.stopping:      # the source was switched: stop between pictures
+            raise FetchError("stopped")
+        self._set(state="downloading" if p else "checking", progress=p)
+
     def _check(self):
         src = self.source
         self._set(state="checking", progress="")
         log.info("Checking %s for new pictures", src.folder_name)
         try:
-            n = src.check(self.library, lambda p: self._set(state="downloading" if p else "checking", progress=p))
+            n = src.check(self.library, self._progress)
             self.state.set(self.state_key + "_failed", False)
             self._set(state="idle", error="", progress="")
             if n:
