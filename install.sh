@@ -208,7 +208,9 @@ ok "epic-check"
 # --- Git checkout for epic-update ------------------------------------------------
 setup_checkout() {
     command -v git >/dev/null 2>&1 || apt-get install -y -qq git
-    rgit() { git -c safe.directory="$REPO_DIR" -C "$REPO_DIR" "$@"; }
+    # --no-optional-locks: as root, never rewrite the user's .git/index (it would
+    # become root-owned and block their next git pull).
+    rgit() { git --no-optional-locks -c safe.directory="$REPO_DIR" -C "$REPO_DIR" "$@"; }
     if rgit rev-parse --git-dir >/dev/null 2>&1; then
         rgit describe --tags --always --dirty --match "v[0-9]*" > "$APP_DIR/epic/VERSION" 2>/dev/null || true
     fi
