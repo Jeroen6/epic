@@ -30,6 +30,7 @@ K = {
     "green": (51, 255, 119),
     "amber": (255, 176, 0),
     "red": (255, 59, 48),
+    "sun": (255, 184, 28),     # the sun icon is always yellow-orange
 }
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "fonts")
@@ -166,6 +167,8 @@ def draw_icon(big, name, cx, cy, size, color):
     def circle(x, y, r, width=None):
         pygame.draw.circle(big, color, P(x, y), r * k, w if width is None else width)
 
+    if name == "sun":
+        color = K["sun"]
     if name == "earth":
         circle(12, 12, 9)
         line((3, 12), (21, 12))
@@ -277,7 +280,7 @@ def status_picture(text, icon, title, subtitle, line, tone="normal", progress=No
     outline with the source's icon in the middle, and a status line."""
     big = pygame.Surface((W * SS, H * SS))
     big.fill(K["bg"])
-    pygame.draw.circle(big, K["divider"], (CX * SS, CY * SS), (R_FACE - 8) * SS, 2 * SS)
+    pygame.draw.circle(big, K["divider"], (CX * SS, CY * SS), (R_FACE - 1) * SS, 2 * SS)
     accent = TONES[tone][0]
     r = 46
     step = math.sqrt(3) * r + 10

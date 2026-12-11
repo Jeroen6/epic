@@ -10,6 +10,7 @@ import datetime
 import logging
 import os
 import signal
+import socket
 import sys
 import time
 
@@ -501,9 +502,12 @@ def main(argv=None):
                 screen_on = not in_night(cfg) or now < night_wake_until
                 if backlight:
                     backlight.set(cfg["brightness"] if screen_on else 0)
-                if screen.menu is not None:
+                if screen.menu is not None or player.path is None:
+                    # Menu open, or the start-up screen: how to reach the settings page.
                     ver = update.version()
-                    screen.set_edge(f"{'v' if ver[:1].isdigit() else ''}{ver}  ·  {local_ip() or t('scr_no_network')}")
+                    ip = local_ip()
+                    where = f"{ip}  ·  {socket.gethostname().split('.')[0].lower()}.local" if ip else t("scr_no_network")
+                    screen.set_edge(f"{'v' if ver[:1].isdigit() else ''}{ver}  ·  {where}")
                 elif cfg["show_date"]:
                     screen.set_edge(picture_label(source, player.path))
                 else:
