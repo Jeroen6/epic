@@ -50,6 +50,15 @@ class Backlight:
         self.mem = None
         self.level = None
         self.sysfs = None
+        self.max = None
+        kernel_pwm = self._kernel_pwm()
+        if kernel_pwm:
+            # pwm-backlight from our overlay: the kernel dims, we only write a number.
+            self.sysfs, self.max = kernel_pwm
+            self.on_off = False
+            self.mem = None
+            log.info("Backlight: kernel PWM through %s (0..%d)", self.sysfs, self.max)
+            return
         if not dimming:
             # As PiZeroAirRadar: GPIO 19 stays with the kernel and the screen is on.
             # Only "screen off at night" switches it, through the kernel's own driver.
@@ -88,6 +97,19 @@ class Backlight:
                 log.info("Backlight: on/off only through %s (%s)", self.sysfs, e)
             elif os.name == "posix" and os.path.exists("/proc/device-tree"):
                 log.warning("Backlight: no control (%s)", e)
+
+    @staticmethod
+    def _kernel_pwm():
+        """(brightness file, max) of a kernel backlight that can dim (max > 1)."""
+        for d in sorted(glob.glob("/sys/class/backlight/*")):
+            try:
+                with open(os.path.join(d, "max_brightness")) as f:
+                    top = int(f.read().strip())
+            except (OSError, ValueError):
+                continue
+            if top > 1:
+                return os.path.join(d, "brightness"), top
+        return None
 
     @staticmethod
     def _kernel_on():
@@ -157,6 +179,16 @@ class Backlight:
     def set(self, percent):
         """0 = off, 100 = full."""
         percent = max(0, min(100, int(percent)))
+        if self.max:
+            if percent == self.level:
+                return
+            self.level = percent
+            try:
+                with open(self.sysfs, "w") as f:
+                    f.write(str(round(self.max * percent / 100)))
+            except OSError as e:
+                log.warning("Cannot set the backlight: %s", e)
+            return
         if self.on_off:
             # Write only when switching to or from off: never touch it otherwise.
             if (percent == 0) != (self.level == 0 if self.level is not None else False):
@@ -202,7 +234,8 @@ def main():
     sudo PYTHONPATH=/opt/epic/app python3 -m epic.backlight"""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     b = Backlight(dimming=True)
-    mode = {True: "PWM", "gpio": "GPIO on/off"}.get(b.mem, "sysfs on/off" if b.sysfs else "none")
+    mode = ("kernel PWM " + b.sysfs if b.max else
+            {True: "PWM", "gpio": "GPIO on/off"}.get(b.mem, "sysfs on/off" if b.sysfs else "none"))
     print(f"Mode: {mode}")
     if b.mem:
         print("Registers:", b._registers())

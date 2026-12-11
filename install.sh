@@ -135,8 +135,27 @@ git -C "$VENDOR_DIR" -c advice.detachedHead=false checkout -q "$PIMORONI_COMMIT"
 ok "Pimoroni files in $VENDOR_DIR"
 
 info "Building device tree overlay"
-dtc -q -@ -I dts -O dtb -o "$OVERLAY_DIR/hyperpixel2r.dtbo" "$VENDOR_DIR/src/hyperpixel2r-overlay.dts"
-ok "Installed $OVERLAY_DIR/hyperpixel2r.dtbo"
+# Pimoroni's overlay drives the backlight (GPIO 19) with the on/off
+# "gpio-backlight" driver. Our copy uses "pwm-backlight" on the PWM block
+# instead (GPIO 19 = PWM1; dtoverlay=pwm,pin=19,func=2 in config.txt gives it
+# the pin), so the kernel itself offers brightness 0..100 in
+# /sys/class/backlight and nobody fights over the pin. The Zero W has no
+# analogue audio, so the PWM block is free.
+python3 - "$VENDOR_DIR/src/hyperpixel2r-overlay.dts" "$PREFIX/vendor/hyperpixel2r-epic.dts" <<'PYEOF'
+import re, sys
+s = open(sys.argv[1]).read()
+new, n = re.subn(r'compatible = "gpio-backlight";\s*gpios = <&gpio 19 0>;\s*default-on;',
+                 'compatible = "pwm-backlight";\n'
+                 '                pwms = <&pwm 1 1000000 0>;\n'
+                 '                brightness-levels = <0 100>;\n'
+                 '                num-interpolated-steps = <100>;\n'
+                 '                default-brightness-level = <100>;', s)
+if n != 1:
+    sys.exit("backlight node not found in Pimoroni's overlay")
+open(sys.argv[2], "w").write(new)
+PYEOF
+dtc -q -@ -I dts -O dtb -o "$OVERLAY_DIR/hyperpixel2r.dtbo" "$PREFIX/vendor/hyperpixel2r-epic.dts"
+ok "Installed $OVERLAY_DIR/hyperpixel2r.dtbo (backlight through pwm-backlight)"
 
 info "Installing panel init script and service"
 # A copy left by Pimoroni's own installer would run a second init; ours replaces it.
@@ -179,6 +198,7 @@ sed -i "/^${MARK_BEGIN//\//\\/}\$/,/^${MARK_END//\//\\/}\$/d" "$CONFIG"
 cat >> "$CONFIG" <<EOF
 $MARK_BEGIN
 [all]
+dtoverlay=pwm,pin=19,func=2
 dtoverlay=hyperpixel2r
 enable_dpi_lcd=1
 display_default_lcd=1
