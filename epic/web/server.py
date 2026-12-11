@@ -7,6 +7,7 @@ within a fraction of a second, so saving needs no restart.
 import json
 import logging
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -18,15 +19,17 @@ from ..config import save_config
 from ..i18n import t
 from . import forms
 from .netinfo import local_ip
-from .pages import render_page, render_wifi
+from .pages import picture_list, render_page, render_wifi
 
 log = logging.getLogger(__name__)
 MAX_BODY = 16 * 1024
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fonts")
-FONTS = {"b612.ttf": "B612-Regular.ttf", "b612-bold.ttf": "B612-Bold.ttf", "b612-mono.ttf": "B612Mono-Regular.ttf"}
+FONTS = {"it-400.ttf": "InterTight-Regular.ttf", "it-500.ttf": "InterTight-Medium.ttf",
+         "it-600.ttf": "InterTight-SemiBold.ttf", "it-700.ttf": "InterTight-Bold.ttf"}
 POST_PATHS = ("/", "/action", "/wifi", "/wifi/setup", "/update/check", "/update/install")
-ACTIONS = ("next", "play", "check")
+ACTIONS = ("next", "play", "check", "show", "source")
+PICTURE_NAME = re.compile(r"^[A-Za-z0-9_]+\.jpg$")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -75,6 +78,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def _send_picture(self, path):
+        kind, _, name = path[1:].partition("/")
+        lib, _src = self.app.get_library()
+        if not PICTURE_NAME.match(name) or not lib.has(name):
+            return self._not_found()
+        file = lib.thumb(name) if kind == "thumb" else os.path.join(lib.folder, name)
+        self._send_file(file, "image/jpeg", cache="max-age=86400")
+
     # --- Wi-Fi state ---------------------------------------------------------
     def _setup_mode(self):
         return self.app.wifi is not None and self.app.wifi.mode == "setup"
@@ -105,6 +116,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(os.path.join(FONT_DIR, FONTS[path[7:]]), "font/ttf")
         elif path == "/current.jpg":
             self._send_file(self.app.get_current(), "image/jpeg", cache="no-store")
+        elif path == "/pictures.json":
+            lib, src = self.app.get_library()
+            self._json(picture_list(lib, src, self.app.get_current()))
+        elif path.startswith(("/picture/", "/thumb/")):
+            self._send_picture(path)
         elif path == "/status.json":
             self._json(self.app.get_status())
         elif path == "/update.json":
@@ -157,7 +173,24 @@ class Handler(BaseHTTPRequestHandler):
         what = forms.first(form, "do")
         if what not in ACTIONS:
             return self._send(400, "Unknown action", "text/plain")
-        self.app.request(what)
+        value = forms.first(form, "v")
+        if what == "show":
+            lib, _src = self.app.get_library()
+            if not PICTURE_NAME.match(value) or not lib.has(value):
+                return self._send(400, "Unknown picture", "text/plain")
+            self.app.request(("show", os.path.join(lib.folder, value)))
+        elif what == "source":
+            if value not in ("earth", "sun"):
+                return self._send(400, "Unknown source", "text/plain")
+            cfg = self.app.current()
+            if cfg["source"] != value:
+                cfg["source"] = value
+                try:
+                    self.app.save(cfg)
+                except OSError as e:
+                    return self._json({"message": t("err_cannot_write", path=self.app.config_path, error=e)})
+        else:
+            self.app.request(what)
         self._json({"message": t("act_" + what)})
 
     def _post_update_check(self, form):
@@ -205,6 +238,7 @@ class WebServer:
         self.get_status = get_status
         self.get_current = get_current
         self.wifi = None           # WifiManager on the Pi
+        self.get_library = None    # () -> (Library, Source) of the pictures on screen
         self._lock = threading.Lock()
         self._pending = None
         self._requests = []

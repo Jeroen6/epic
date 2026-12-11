@@ -34,7 +34,9 @@ K = {
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "fonts")
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-FACES = {"sans": "B612-Regular.ttf", "bold": "B612-Bold.ttf", "mono": "B612Mono-Regular.ttf"}
+# Inter Tight (SIL OFL), a free Helvetica-style grotesque, the same as the settings page.
+FACES = {"sans": "InterTight-Medium.ttf", "bold": "InterTight-Bold.ttf", "mono": "InterTight-SemiBold.ttf",
+         "light": "InterTight-Regular.ttf"}
 
 
 def polar(r, deg):
@@ -70,7 +72,7 @@ class Text:
             try:
                 f = pygame.font.Font(os.path.join(FONT_DIR, FACES[face]), size)
             except (OSError, FileNotFoundError):
-                f = pygame.font.Font(None, round(size * 1.35))   # B612 runs larger per size
+                f = pygame.font.Font(None, round(size * 1.3))
             self.fonts[(size, face)] = f
         return f
 
@@ -111,20 +113,104 @@ class Text:
         return surf, rect
 
 
-class Menu:
-    """Quick menu drawn over the picture: big touch targets, opened by holding
-    a finger on the screen. state comes from the main loop."""
+# --- Hexagons and icons -------------------------------------------------------------
+SS = 2                    # shapes are drawn at twice the size and scaled down: smooth edges
+HEX_R = 70                # circumradius of a menu hexagon (flat top)
+HEX_GAP = 16
+HEX_H = math.sqrt(3) * HEX_R
+HEX_STEP = HEX_H + HEX_GAP
+# Flat-top honeycomb: the middle, then clockwise from the top.
+HEX_CENTRES = [(CX, CY)] + [(CX + HEX_STEP * math.cos(math.radians(a)), CY + HEX_STEP * math.sin(math.radians(a)))
+                            for a in (-90, -30, 30, 90, 150, 210)]
 
-    W, H = 300, 300
+TONES = {   # line, fill (RGBA), text
+    "normal": (K["cyan"], (0, 0, 0, 220), K["cyan"]),
+    "on": (K["green"], (0, 36, 14, 230), K["green"]),
+    "warn": (K["amber"], (0, 0, 0, 220), K["amber"]),
+    "info": (K["line"], (0, 0, 0, 230), K["white"]),
+    "quiet": (K["dim"], (0, 0, 0, 220), K["white"]),
+}
+
+
+def hex_points(cx, cy, r, scale=1):
+    return [((cx + r * math.cos(math.radians(a))) * scale, (cy + r * math.sin(math.radians(a))) * scale)
+            for a in range(0, 360, 60)]
+
+
+def in_hex(x, y, cx, cy, r):
+    dx, dy = abs(x - cx), abs(y - cy)
+    h = math.sqrt(3) / 2 * r
+    return dy <= h and dx <= r - dy / math.sqrt(3)
+
+
+def draw_hex(big, cx, cy, r, line, fill, width=2):
+    """On a surface SS times the screen size: outline line, inside fill."""
+    pygame.draw.polygon(big, line, hex_points(cx, cy, r, SS))
+    pygame.draw.polygon(big, fill, hex_points(cx, cy, r - width * 1.16, SS))
+
+
+def draw_icon(big, name, cx, cy, size, color):
+    """Line icons on a 24-unit grid (the same as the settings page), centred on
+    (cx, cy) screen pixels, drawn on the SS-sized surface."""
+    k = size / 24 * SS
+    ox, oy = cx * SS - 12 * k, cy * SS - 12 * k
+    w = max(1, round(1.6 * k))
+
+    def P(x, y):
+        return ox + x * k, oy + y * k
+
+    def line(*pts):
+        pygame.draw.lines(big, color, False, [P(*q) for q in pts], w)
+
+    def circle(x, y, r, width=None):
+        pygame.draw.circle(big, color, P(x, y), r * k, w if width is None else width)
+
+    if name == "earth":
+        circle(12, 12, 9)
+        line((3, 12), (21, 12))
+        pygame.draw.ellipse(big, color, pygame.Rect(P(7.5, 3), (9 * k, 18 * k)), w)
+    elif name == "sun":
+        circle(12, 12, 4)
+        for a in range(0, 360, 45):
+            c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a))
+            line((12 + 7 * c, 12 + 7 * s_), (12 + 9.5 * c, 12 + 9.5 * s_))
+    elif name == "next":
+        pygame.draw.polygon(big, color, [P(5, 5), P(14, 12), P(5, 19)], w)
+        line((18, 5), (18, 19))
+    elif name == "play":
+        pygame.draw.polygon(big, color, [P(7, 4), P(20, 12), P(7, 20)], w)
+    elif name == "close":
+        line((6, 6), (18, 18))
+        line((18, 6), (6, 18))
+    elif name == "wifi":
+        for r in (13, 9, 5):
+            rect = pygame.Rect(0, 0, 2 * r * k, 2 * r * k)
+            rect.center = P(12, 21)
+            pygame.draw.arc(big, color, rect, math.radians(48), math.radians(132), w)
+        circle(12, 19, 1.3, 0)
+    elif name == "bright":
+        circle(12, 12, 9)
+        pts = [P(12 + 9 * math.cos(math.radians(a)), 12 + 9 * math.sin(math.radians(a))) for a in range(90, 271, 10)]
+        pygame.draw.polygon(big, color, pts)
+
+
+def shrink(big):
+    return pygame.transform.smoothscale(big, (big.get_width() // SS, big.get_height() // SS))
+
+
+class Menu:
+    """Quick menu: a honeycomb of seven hexagons over the darkened picture,
+    opened by holding a finger on the screen. The middle shows the picture's
+    time; tap outside the hexagons to close. state comes from the main loop:
+    {"source", "brightness", "wifi": bool, "clock": (big, small)}."""
 
     def __init__(self, text, state, now, timeout=15.0):
         self.text = text
-        self.state = state   # {"source": "earth", "brightness": 50, "wifi": bool}
+        self.state = state
         self.until = now + timeout
         self.timeout = timeout
-        self.rect = pygame.Rect(0, 0, self.W, self.H)
-        self.rect.center = (CX, CY)
-        self.targets = []
+        self.rect = SCREEN.copy()
+        self.cells = []
         self.surface = self._build()
 
     def touch(self, now):
@@ -134,74 +220,79 @@ class Menu:
         self.state = state
         self.surface = self._build()
 
+    def _cells(self):
+        st = self.state
+        src = st["source"]
+        big, small = st.get("clock") or ("", "")
+        return [
+            (None, None, big, small, "info"),
+            ("source-earth", "earth", tr("mn_earth"), "", "on" if src == "earth" else "normal"),
+            ("source-sun", "sun", tr("mn_sun"), "", "on" if src == "sun" else "normal"),
+            ("next", "next", tr("mn_next"), "", "normal"),
+            ("play", "play", tr("mn_play"), "", "normal"),
+            ("wifi", "wifi", tr("mn_wifi"), "", "warn") if st.get("wifi")
+            else ("close", "close", tr("mn_close"), "", "quiet"),
+            ("bright", "bright", f"{st['brightness']}%", "", "normal"),
+        ]
+
     def _build(self):
         t = self.text
-        s = pygame.Surface((self.W, self.H))
-        s.fill(K["bg"])
-        pygame.draw.rect(s, K["dim"], s.get_rect(), 1)
-        title = t.render(tr("mn_title"), 15, K["dim"])
-        s.blit(title, title.get_rect(midtop=(self.W // 2, 12)))
-        self.targets = []
-        ox, oy = self.rect.topleft
-
-        def target(r, action):
-            self.targets.append((r.move(ox, oy), action))
-
-        def box(r, color, width=1, fill=None, label=None, size=15, face="sans", text_color=None):
-            if fill:
-                s.fill(fill, r)
-            pygame.draw.rect(s, color, r, width)
-            if label:
-                g = t.render(label, size, text_color or color, face)
-                s.blit(g, g.get_rect(center=r.center))
-
-        # Earth | Sun
-        y = 40
-        half = (self.W - 36 - 8) // 2
-        for i, (key, label) in enumerate((("earth", tr("mn_earth")), ("sun", tr("mn_sun")))):
-            b = pygame.Rect(18 + i * (half + 8), y, half, 46)
-            if self.state["source"] == key:
-                box(b, K["green"], 2, label=label, face="mono")
+        self.cells = self._cells()
+        big = pygame.Surface((W * SS, H * SS), pygame.SRCALPHA)
+        pygame.draw.circle(big, (0, 0, 0, 175), (CX * SS, CY * SS), R_FACE * SS)
+        for (action, icon, label, small, tone), (cx, cy) in zip(self.cells, HEX_CENTRES):
+            line, fill, color = TONES[tone]
+            draw_hex(big, cx, cy, HEX_R, line, fill)
+            if icon:
+                draw_icon(big, icon, cx, cy - 13, 38, color)
+        s = shrink(big)
+        for (action, icon, label, small, tone), (cx, cy) in zip(self.cells, HEX_CENTRES):
+            color = TONES[tone][2]
+            if icon:
+                g = t.render(label, 16, color, "mono")
+                s.blit(g, g.get_rect(center=(cx, cy + 27)))
             else:
-                box(b, K["line"], 1, label=label, face="mono", text_color=K["white"])
-            target(b, "source-" + key)
-        # Brightness - 50% +
-        y += 58
-        s.blit(t.render(tr("mn_brightness"), 15, K["white"]), (18, y + 13))
-        for label, x, action in (("−", self.W - 18 - 44 - 8 - 58 - 8 - 44, "dim"),
-                                 ("+", self.W - 18 - 44, "bright")):
-            b = pygame.Rect(x, y, 44, 44)
-            box(b, K["cyan"], label=label, size=22)
-            target(b.inflate(12, 12), action)
-        v = t.render(f"{self.state['brightness']}%", 16, K["cyan"], "mono")
-        s.blit(v, v.get_rect(center=(self.W - 18 - 44 - 8 - 29, y + 22)))
-        pygame.draw.line(s, K["divider"], (18, y + 54), (self.W - 19, y + 54))
-        # Next | Play
-        y += 64
-        for i, (label, action) in enumerate(((tr("mn_next"), "next"), (tr("mn_play"), "play"))):
-            b = pygame.Rect(18 + i * (half + 8), y, half, 46)
-            box(b, K["cyan"], label=label)
-            target(b, action)
-        # Wi-Fi | Close
-        y += 58
-        buttons = [(tr("mn_wifi"), "wifi")] if self.state.get("wifi") else []
-        buttons.append((tr("mn_close"), "close"))
-        bw = (self.W - 36 - 8 * (len(buttons) - 1)) // len(buttons)
-        for i, (label, action) in enumerate(buttons):
-            b = pygame.Rect(18 + i * (bw + 8), y, bw, 46)
-            if action == "close":
-                box(b, K["cyan"], fill=K["cyan"], label=label, face="bold", text_color=K["bg"])
-            else:
-                box(b, K["amber"], label=label)
-            target(b, action)
+                g = t.render(label, 34, color, "mono")
+                s.blit(g, g.get_rect(center=(cx, cy - 8)))
+                g = t.render(small, 14, K["dim"], "sans")
+                s.blit(g, g.get_rect(center=(cx, cy + 22)))
         return s
 
     def hit(self, x, y):
-        """Action at (x, y): an item, None for empty menu space, "close" outside."""
-        for r, action in self.targets:
-            if r.collidepoint(x, y):
+        """Action at (x, y): a hexagon's action, None for the middle, "close" outside."""
+        for (action, *_), (cx, cy) in zip(self.cells, HEX_CENTRES):
+            if in_hex(x, y, cx, cy, HEX_R + HEX_GAP / 2):
                 return action
-        return None if self.rect.collidepoint(x, y) else "close"
+        return "close"
+
+
+def status_picture(text, icon, title, subtitle, line, tone="normal", progress=None):
+    """Start-up and no-connection screen in the menu's style: the honeycomb in
+    outline with the source's icon in the middle, and a status line."""
+    big = pygame.Surface((W * SS, H * SS))
+    big.fill(K["bg"])
+    pygame.draw.circle(big, K["divider"], (CX * SS, CY * SS), (R_FACE - 8) * SS, 2 * SS)
+    accent = TONES[tone][0]
+    r = 46
+    step = math.sqrt(3) * r + 10
+    cy0 = 170
+    for i, a in enumerate((None, -90, -30, 30, 90, 150, 210)):
+        if a is None:
+            cx, cy = CX, cy0
+        else:
+            cx, cy = CX + step * math.cos(math.radians(a)), cy0 + step * math.sin(math.radians(a))
+        lit = i == 0 or (progress is not None and i <= round(6 * progress))
+        draw_hex(big, cx, cy, r, accent if lit else K["line"], (0, 0, 0) if i == 0 else K["bg"], 2 if i == 0 else 1)
+    draw_icon(big, icon, CX, cy0, 40, accent)
+    s = shrink(big)
+    y = cy0 + 2 * step - 6
+    for txt, size, color, face in ((title, 26, K["white"], "bold"), (subtitle, 14, K["dim"], "sans"),
+                                   (line, 16, accent, "mono")):
+        if txt:
+            g = text.render(txt, size, color, face)
+            s.blit(g, g.get_rect(midtop=(CX, y)))
+            y += g.get_height() + 6
+    return s
 
 
 class Screen:

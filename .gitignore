@@ -5,4 +5,5 @@ __pycache__/
 debug
 lastCheck
 originals/
-data/
+/data/
+/epic/data/fonts/B612*

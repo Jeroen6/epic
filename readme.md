@@ -12,9 +12,9 @@ Version 3 runs on Raspberry Pi OS Lite (Bookworm) without a desktop, the same wa
 ## Using it
 
 - **Tap** the screen: earth shows the next picture; sun plays all kept pictures as a short film.
-- **Hold a finger on the screen for 1.5 s**: quick menu with Earth / Sun, brightness, next, play and Wi-Fi setup. While it is open the bottom edge shows the version and IP address.
-- **Settings page**: **http://epic.local/** (or the Pi's IP address) on a phone or PC on the same network. It shows what is on screen, how many pictures are kept and when it checks next, and has buttons for next, play and check now. Everything below can be changed there and applies at once, no restart.
-- Without internet the kept pictures keep showing. With no pictures at all it shows a "no internet" picture and retries every 5 minutes.
+- **Hold a finger on the screen for 1.5 s**: quick menu, a honeycomb of seven hexagons: the picture's time in the middle, around it Earth, Sun, next, play, Wi-Fi setup and brightness (25, 50, 75, 100 % per tap). Tap outside the hexagons to close. While it is open the bottom edge shows the version and IP address.
+- **Settings page**: **http://epic.local/** (or the Pi's IP address), made for a phone on the same network. The bar at the top switches between Earth and Sun. Below it you swipe through all kept pictures, with when each was taken and, for Earth, the point in the middle of the view and DSCOVR's distance; "Show this" puts one on the round screen. Further down: status, and every setting below. Changes apply at once, no restart.
+- While there are no pictures yet the round screen shows what the downloads are doing. Without internet the kept pictures keep showing; with none at all it says so and retries every 5 minutes.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Click = tap, right-click or `M` = quick menu, `N` = next, `P` = play, `Esc` = qu
 
 ## How it stays light on a Pi Zero W
 
-- Each picture is cropped and scaled to 480x480 once, when it is downloaded, in a background thread at low priority. The slideshow only loads ready-made 50 KB JPEGs, and loads the next one ahead while nothing moves.
+- Each picture is cropped and scaled to 480x480 once, when it is downloaded (with a 160 px thumbnail for the gallery and its details in a small JSON file next to it), in a background thread at low priority. The slideshow only loads ready-made 50 KB JPEGs, and loads the next one ahead while nothing moves.
 - Between fades nothing is drawn and the screen is not touched: the CPU is idle. The main loop wakes 20 times a second to read the touch screen.
 - No X desktop: it writes to the framebuffer directly, which frees most of the Zero's 512 MB.
 - Downloads have timeouts and retries; a stalled connection never freezes the screen. IPv4 is tried first, because sdo.gsfc.nasa.gov publishes an IPv6 address that does not answer.
@@ -115,7 +115,7 @@ epic/              the app (python -m epic)
   config.py        defaults, checks, loading and saving config.json
   i18n.py, lang/   English and Dutch texts
   web/             settings page and Wi-Fi setup page (standard library http.server)
-  data/            start-up and no-internet pictures, B612 fonts (SIL OFL)
+  data/fonts/      Inter Tight (SIL OFL)
 system/            systemd units
 tools/             epic-update.py, epic-check
 ```
@@ -125,4 +125,4 @@ tools/             epic-update.py, epic-check
 - Earth pictures: NASA EPIC team, DSCOVR
 - Sun pictures: courtesy of NASA/SDO and the AIA, EVE, and HMI science teams
 - Pimoroni hyperpixel2r: overlay and panel init (fetched at install time, not included here)
-- B612 fonts by the B612 Project / Airbus (SIL Open Font License, `epic/data/fonts/OFL.txt`)
+- Inter Tight font by The Inter Project Authors (SIL Open Font License, `epic/data/fonts/OFL.txt`)

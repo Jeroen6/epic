@@ -20,9 +20,12 @@ from .widgets import Fields, choice
 STATUS_ROWS = ("showing", "pictures", "downloads", "last_check", "next_check", "screen", "uptime")
 
 
-def page(title, body, js=""):
-    return templates.fill("page.html", lang=i18n.language(), title=e(title), title_upper=e(title.upper()),
-                          css=templates.text("style.css"), body=body, js=js, app=e(t("app_name")))
+def page(title, body, js="", bar=None):
+    """bar: the slim bar pinned to the top; by default the app's name and the page's title."""
+    if bar is None:
+        bar = f'<span class="app">{e(t("app_name"))}</span><span class="sub">{e(title.upper())}</span>'
+    return templates.fill("page.html", lang=i18n.language(), title=e(title), css=templates.text("style.css"),
+                          body=body, js=js, bar=bar)
 
 
 # --- Settings page ---------------------------------------------------------------
@@ -30,10 +33,16 @@ def render_page(cfg, status, errors=None, raw=None, saved=False, wifi=None, fail
     """The settings page. errors/raw: after a failed save, the messages and what
     was typed. wifi: None where Wi-Fi setup isn't available (desktop), else (ssid, signal)."""
     f = Fields(cfg, raw, errors)
+    src = cfg["source"]
+    bar = (f'<span class="app">{e(t("app_name"))}</span>'
+           f'<div class="seg bar-src" role="group" aria-label="{e(t("h_pictures"))}">'
+           + "".join(f'<button type="button" id="bar-{k}" class="{"on" if k == src else ""}" '
+                     f'onclick="setSource(\'{k}\')">{e(t("mn_" + k))}</button>' for k in ("earth", "sun"))
+           + f'</div><div id="st-health" class="badge {e(status.get("health_level", ""))}">'
+           f'{e(status.get("health", t("health_waiting")))}</div>')
     body = (
-        f'<div id="st-health" class="badge {e(status.get("health_level", ""))}">'
-        f'{e(status.get("health", t("health_waiting")))}</div>'
-        + banner(saved, failed, f.errors)
+        banner(saved, failed, f.errors)
+        + section_gallery()
         + section_status(status)
         + '<form method="post" action="/">'
         + section_pictures(f)
@@ -44,7 +53,7 @@ def render_page(cfg, status, errors=None, raw=None, saved=False, wifi=None, fail
         + f'<footer>{t("footer", version=e(update.version()))}</footer>'
     )
     js = f"const T={js_texts()};\n" + templates.text("app.js")
-    return page(t("settings_title"), body, js)
+    return page(t("settings_title"), body, js, bar=bar)
 
 
 def js_texts():
@@ -64,19 +73,62 @@ def banner(saved, failed, errors):
     return ""
 
 
+def section_gallery():
+    """The kept pictures, side by side to swipe through (filled in by app.js
+    from /pictures.json), and the details of the one in the middle."""
+    return (f'<div class="gallery" aria-label="{e(t("h_gallery"))}"><div id="snap" class="snap"></div>'
+            f'<p id="g-empty" class="hint" hidden>{t("g_empty")}</p></div>'
+            f'<section id="detail"><div class="row dim"><span id="d-pos"></span><span id="d-on"></span></div>'
+            f'<dl class="stats" id="d-rows"></dl>'
+            f'<div class="buttons"><button type="button" class="primary" id="d-show" onclick="showPic()">'
+            f'{t("btn_show")}</button>'
+            f'<button type="button" onclick="act(\'play\')">{t("btn_play")}</button>'
+            f'<button type="button" onclick="act(\'check\')">{t("btn_check")}</button></div>'
+            f'<div id="actmsg" class="hint" role="status"></div></section>')
+
+
 def section_status(status):
     rows = "".join(f'<dt>{e(t("st_" + k))}</dt><dd id="st-{k}">{e(str(status.get(k, "")))}</dd>'
                    for k in STATUS_ROWS)
     rows += (f'<dt>{t("st_ip")}</dt><dd>{e(local_ip() or t("none"))}</dd>'
              f'<dt>{t("st_mac")}</dt><dd>{e(mac_address())}</dd>')
-    current = e(status.get("current", ""))
-    return (f'<section><h2>{t("h_status")}</h2>'
-            f'<img id="preview" class="preview" alt="{e(t("preview_alt"))}" src="/current.jpg?n={current}">'
-            f'<dl class="stats">{rows}</dl>'
-            f'<div class="buttons"><button type="button" onclick="act(\'next\')">{t("btn_next")}</button>'
-            f'<button type="button" onclick="act(\'play\')">{t("btn_play")}</button>'
-            f'<button type="button" onclick="act(\'check\')">{t("btn_check")}</button></div>'
-            f'<div id="actmsg" class="hint" role="status"></div></section>')
+    return f'<section><h2>{t("h_status")}</h2><dl class="stats">{rows}</dl></section>'
+
+
+def _when(text, fallback):
+    """'2026-12-08 13:12:50' (UTC) or a datetime -> '8 DEC 2026 · 13:12' in local time."""
+    import datetime
+    when = fallback
+    try:
+        when = datetime.datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        pass
+    if when is None:
+        return ""
+    when = when.astimezone()
+    return f"{when.day} {t('months').split()[when.month - 1]} {when.year} · {when:%H:%M}"
+
+
+def picture_list(library, source, current_path):
+    """For the gallery: every kept picture with what is known about it."""
+    import os
+    out = []
+    for name in library.names():
+        d = library.details(name)
+        rows = [(t("pic_taken"), _when(d.get("taken"), source.picture_time(name)))]
+        if source.kind == "earth":
+            if "lat" in d and "lon" in d:
+                rows.append((t("pic_centre"), f'{abs(d["lat"]):.1f}° {"N" if d["lat"] >= 0 else "S"}, '
+                                               f'{abs(d["lon"]):.1f}° {"E" if d["lon"] >= 0 else "W"}'))
+            if "distance_km" in d:
+                rows.append((t("pic_distance"), f'{d["distance_km"]:,} km'.replace(",", " ")))
+            kind = t("col_" + d.get("collection", source.cfg["earth_collection"]))
+        else:
+            kind = t("ch_" + d.get("channel", source.channel)).split(" · ")[0]
+            if "resolution" in d:
+                rows.append((t("pic_size"), f'{d["resolution"]} px'))
+        out.append({"name": name, "kind": kind, "rows": rows})
+    return {"source": source.kind, "current": os.path.basename(current_path or ""), "pictures": out}
 
 
 def section_pictures(f):
@@ -242,6 +294,16 @@ def self_check():
         i18n.set_language(lang)
         render_page(cfg, {}, errors={"earth_keep": "x"}, raw={}, wifi=("x", "50"))
         render_page(cfg, {}, wifi=None, saved=True)
+
+        class Lib:
+            def names(self):
+                return ["epic_1b_20261208131250.jpg"]
+
+            def details(self, name):
+                return {"taken": "2026-12-08 13:12:50", "lat": -21.4, "lon": -18.0, "distance_km": 1490000}
+
+        from ..sources import make_source
+        json.dumps(picture_list(Lib(), make_source(cfg), None))
         render_wifi(Wifi("setup"), (None, None), errors={"ssid": "x"})
         render_wifi(Wifi("client"), ("x", "50"))
         render_wifi(Wifi("client"), (None, None))

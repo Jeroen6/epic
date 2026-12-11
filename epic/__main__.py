@@ -22,7 +22,7 @@ from . import i18n, update  # noqa: E402
 from .config import State, default_config_path, load_config, save_config, state_dir, writable_config_path  # noqa: E402
 from .display import Rotator  # noqa: E402
 from .i18n import t  # noqa: E402
-from .render import Menu, Screen, Text, data_picture, load_picture  # noqa: E402
+from .render import Menu, Screen, Text, load_picture, status_picture  # noqa: E402
 from .sources import Fetcher, Library, make_source  # noqa: E402
 from .web import local_ip  # noqa: E402
 
@@ -30,7 +30,7 @@ log = logging.getLogger("epic")
 STATS_EVERY_S = 300.0
 SPLASH_S = 2.0              # the start-up picture shows at least this long
 NIGHT_WAKE_S = 60.0         # a tap at night lights the screen this long
-BRIGHTNESS_STEP = 10
+BRIGHTNESS_LEVELS = (25, 50, 75, 100)   # the menu's brightness hexagon steps through these
 
 
 def parse_args(argv):
@@ -100,6 +100,44 @@ def picture_label(source, path, with_date=True):
     return when.astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def picture_clock(source, path):
+    """("13:12", "8 DEC 2026"): the picture's local time, for the middle of the menu."""
+    when = source.picture_time(os.path.basename(path)) if path else None
+    if when is None:
+        now = datetime.datetime.now()
+        return now.strftime("%H:%M"), t("mn_now")
+    when = when.astimezone()
+    return when.strftime("%H:%M"), f"{when.day} {t('months').split()[when.month - 1]} {when.year}"
+
+
+def status_screen(text, source, st, kept):
+    """(key, picture) for the start-up / no-connection screen."""
+    if source.kind == "sun":
+        ch = source.channel
+        sub = f"SDO · AIA {ch.lstrip('0')}" if ch[0].isdigit() else "SDO · HMI"
+    else:
+        sub = "DSCOVR · EPIC"
+    title = t("mn_" + source.kind)
+    tone, progress = "normal", None
+    if kept:
+        line = t("ld_kept").format(n=kept)
+    elif st["state"] == "error":
+        line, tone = t("ld_offline"), "warn"
+    elif st["state"] == "downloading" and "/" in st["progress"]:
+        done, total = st["progress"].split("/", 1)
+        line = t("ld_downloading").format(p=st["progress"])
+        try:
+            progress = int(done) / max(1, int(total))
+        except ValueError:
+            pass
+    elif st["state"] in ("checking", "downloading"):
+        line = t("ld_connecting")
+    else:
+        line = t("ld_waiting")
+    key = (source.folder_name, line, tone, progress)
+    return key, status_picture(text, source.kind, title, sub, line, tone, progress)
+
+
 class Player:
     """Which picture shows when: a slideshow through the kept pictures (oldest
     to newest, then again), or "play": all of them quickly, once, ending on
@@ -112,15 +150,12 @@ class Player:
         self.path = None           # the picture on screen
         self.next_at = 0.0
         self.playing = None        # paths still to play
-        self.offline_shown = False
         self.ahead = (None, None)  # (path, surface) loaded for the next step
 
-    def reset(self, splash, now):
+    def reset(self, now):
         self.files, self.version, self.path, self.playing = [], -1, None, None
         self.ahead = (None, None)
-        self.screen.show(splash, now, 0.3)
         self.next_at = now + SPLASH_S
-        self.offline_shown = False
 
     def update_files(self, version, files):
         if version == self.version:
@@ -146,15 +181,11 @@ class Player:
             return self.files[(self.files.index(self.path) + 1) % len(self.files)]
         return self.files[0]
 
-    def step(self, now, source, cfg, offline_picture):
+    def step(self, now, source, cfg):
         """Advance when it is time. Returns True when a picture changed."""
         if now < self.next_at:
             return False
         if not self.files:
-            if offline_picture is not None and not self.offline_shown:
-                self.screen.show(offline_picture, now, 0.5)
-                self.offline_shown = True
-                return True
             self.next_at = now + 1.0
             return False
         path = self._following()
@@ -173,7 +204,6 @@ class Player:
             self.next_at = now + 1.0
             return False
         self.path = path
-        self.offline_shown = False
         self.screen.show(pic, now, fade)
         self.next_at = now + wait
         return True
@@ -186,6 +216,12 @@ class Player:
                 self.ahead = (path, load_picture(path))
             except (pygame.error, OSError):
                 self.ahead = (None, None)
+
+    def show_path(self, path, now):
+        """The settings page asked for this picture: show it next, then go on from there."""
+        if path in self.files:
+            self.playing = [path]
+            self.next_at = now
 
     def next(self, now):
         self.playing = None
@@ -217,11 +253,13 @@ def start_web(args, cfg, config_path, get_status, get_current, force_port=None):
 def benchmark(args, display, screen, rotator):
     """Fade between two pictures as fast as possible; also draws the menu and a
     text page once, so the self-test touches every drawing path."""
-    a, b = data_picture("loading-earth.jpg"), data_picture("no-internet-sun.jpg")
+    a = status_picture(screen.text, "earth", "EARTH", "DSCOVR · EPIC", "CONNECTING", progress=0.5)
+    b = status_picture(screen.text, "sun", "SUN", "SDO", "NO CONNECTION", "warn")
     screen.set_page([(t("ws_title"), 22, "title"), (("SSID", "x"), 17, "pair"), ([[1, 0], [0, 1]], 6, "qr")])
     screen.draw(0.0)
     screen.set_page(None)
-    screen.set_menu(Menu(screen.text, {"source": "earth", "brightness": 50, "wifi": True}, 0.0))
+    screen.set_menu(Menu(screen.text, {"source": "earth", "brightness": 50, "wifi": True,
+                                       "clock": ("13:12", "8 DEC 2026")}, 0.0))
     screen.draw(0.0)
     screen.set_menu(None)
     t0 = time.monotonic()
@@ -280,8 +318,18 @@ def main(argv=None):
     source, library, fetcher = start_source(cfg)
     player = Player(screen)
     t0 = time.monotonic()
-    player.reset(data_picture(source.splash), t0)
-    offline_picture = data_picture(source.offline)
+    shown_status = [None]
+
+    def show_status(now, force=False):
+        """While there are no pictures (or right after start): the start-up
+        screen, with what the downloads are doing."""
+        key, pic = status_screen(screen.text, source, fetcher.status(), len(library.names()))
+        if force or key != shown_status[0]:
+            shown_status[0] = key
+            screen.show(pic, now, 0.3 if force else 0.0)
+
+    player.reset(t0)
+    show_status(t0, force=True)
 
     started = t0
     status = {}   # for the settings page; replaced (not mutated) once a second
@@ -304,6 +352,7 @@ def main(argv=None):
             log.info("nmcli not found: Wi-Fi setup is off")
     if web:
         web.wifi = wifi
+        web.get_library = lambda: (library, source)
     auto_update = update.AutoUpdate() if on_pi else None
 
     running = [True]
@@ -322,14 +371,15 @@ def main(argv=None):
             web.sync(cfg)
 
     def menu_state():
-        return {"source": cfg["source"], "brightness": cfg["brightness"], "wifi": wifi is not None}
+        return {"source": cfg["source"], "brightness": cfg["brightness"], "wifi": wifi is not None,
+                "clock": picture_clock(source, player.path)}
 
     def change_source(new_cfg, now):
-        nonlocal source, library, fetcher, offline_picture
+        nonlocal source, library, fetcher
         fetcher.stop()
         source, library, fetcher = start_source(new_cfg)
-        player.reset(data_picture(source.splash), now)
-        offline_picture = data_picture(source.offline)
+        player.reset(now)
+        show_status(now, force=True)
 
     night_wake_until = 0.0
     screen_on = True
@@ -366,7 +416,9 @@ def main(argv=None):
                 log.info("New settings: source %s, %s", cfg["source"], source.folder_name)
 
             for what in (web.take_requests() if web else []):
-                if what == "next":
+                if isinstance(what, tuple) and what[0] == "show":
+                    player.show_path(what[1], now)
+                elif what == "next":
                     player.next(now)
                 elif what == "play":
                     player.play(now)
@@ -380,6 +432,7 @@ def main(argv=None):
                     web = start_web(args, cfg, config_path, get_status, get_current, force_port=80)
                     if web:
                         web.wifi = wifi
+                        web.get_library = lambda: (library, source)
                 if backlight:
                     backlight.set(cfg["brightness"])
                 for ev in display.poll():
@@ -431,9 +484,9 @@ def main(argv=None):
                             cfg = dict(cfg, source=action[7:])
                             persist()
                             change_source(cfg, now)
-                    elif action in ("dim", "bright"):
-                        step = BRIGHTNESS_STEP if action == "bright" else -BRIGHTNESS_STEP
-                        cfg = dict(cfg, brightness=max(5, min(100, cfg["brightness"] + step)))
+                    elif action == "bright":     # 25, 50, 75, 100, then 25 again
+                        level = next((v for v in BRIGHTNESS_LEVELS if v > cfg["brightness"]), BRIGHTNESS_LEVELS[0])
+                        cfg = dict(cfg, brightness=level)
                         persist()
                         next_slow = 0.0
                     if screen.menu is not None:
@@ -464,7 +517,9 @@ def main(argv=None):
                 continue
 
             player.update_files(*library.snapshot())
-            changed = player.step(now, source, cfg, offline_picture if fetcher.status()["state"] == "error" else None)
+            if player.path is None and not screen.fading():
+                show_status(now)
+            changed = player.step(now, source, cfg)
             if changed and cfg["show_date"] and screen.menu is None:
                 screen.set_edge(picture_label(source, player.path))
             dirty = screen.draw(now)

@@ -106,11 +106,28 @@ def http_get(url, timeout=TIMEOUT_S):
     return data
 
 
+THUMB = 160               # px, for the gallery on the settings page
+THUMBS = "thumbs"         # subfolder of a source's folder
+
+
 def save_jpeg(surface, folder, name):
     """Write atomically: a half-written file is never picked up by the slideshow."""
     tmp = os.path.join(folder, "." + name)
     pygame.image.save(surface, tmp)
     os.replace(tmp, os.path.join(folder, name))
+
+
+def save_picture(surface, folder, name, details):
+    """The 480 px picture, its thumbnail and its details (name.json next to it).
+    The picture is written last: once it is there, so are the others."""
+    thumbs = os.path.join(folder, THUMBS)
+    os.makedirs(thumbs, exist_ok=True)
+    save_jpeg(pygame.transform.smoothscale(surface, (THUMB, THUMB)), thumbs, name)
+    tmp = os.path.join(folder, "." + name[:-4] + ".json")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(details, f)
+    os.replace(tmp, os.path.join(folder, name[:-4] + ".json"))
+    save_jpeg(surface, folder, name)
 
 
 # --- Earth -------------------------------------------------------------------------
@@ -135,6 +152,23 @@ def earth_picture(data, meta, crop):
             log.warning("No position in the metadata of %s; not cropped", meta.get("image"))
     img = img.subsurface(((w - side) // 2, (h - side) // 2, side, side))
     return pygame.transform.smoothscale(img, (SIZE, SIZE))
+
+
+def earth_details(meta, collection):
+    """The parts of EPIC's metadata worth showing: time (UTC), the point on the
+    earth in the middle of the picture, and DSCOVR's distance."""
+    d = {"taken": meta.get("date", ""), "collection": collection}
+    c = meta.get("centroid_coordinates") or {}
+    if isinstance(c.get("lat"), (int, float)) and isinstance(c.get("lon"), (int, float)):
+        d["lat"], d["lon"] = round(c["lat"], 2), round(c["lon"], 2)
+    p = meta.get("dscovr_j2000_position") or {}
+    try:
+        d["distance_km"] = round(math.sqrt(p["x"] ** 2 + p["y"] ** 2 + p["z"] ** 2))
+    except (KeyError, TypeError):
+        pass
+    if isinstance(meta.get("caption"), str):
+        d["caption"] = meta["caption"][:300]
+    return d
 
 
 def earth_time(name):
@@ -206,8 +240,32 @@ class Library:
         with self.lock:
             return name in self.files
 
+    def details(self, name):
+        """What is known about a picture (name.json); {} for pictures kept by
+        older versions."""
+        try:
+            with open(os.path.join(self.folder, name[:-4] + ".json"), encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def thumb(self, name):
+        """Path of the picture's thumbnail, made now if it is missing."""
+        path = os.path.join(self.folder, THUMBS, name)
+        if not os.path.exists(path) and self.has(name):
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                img = pygame.image.load(os.path.join(self.folder, name))
+                save_jpeg(pygame.transform.smoothscale(img, (THUMB, THUMB)), os.path.dirname(path), name)
+            except (pygame.error, OSError) as e:
+                log.warning("Cannot make a thumbnail of %s: %s", name, e)
+                return None
+        return path
+
     def prune(self, keep):
-        """Delete the oldest pictures beyond keep, and leftovers of interrupted saves."""
+        """Delete the oldest pictures beyond keep (with their details and
+        thumbnails), and leftovers of interrupted saves."""
         names = self.names()
         for n in names[:max(0, len(names) - keep)]:
             try:
@@ -215,12 +273,19 @@ class Library:
                 log.info("Deleted old picture %s", n)
             except OSError as e:
                 log.warning("Cannot delete %s: %s", n, e)
-        try:
-            for n in os.listdir(self.folder):
-                if n.startswith("."):
-                    os.remove(os.path.join(self.folder, n))
-        except OSError:
-            pass
+        keep_names = set(self.names()) - set(names[:max(0, len(names) - keep)])
+        for sub in ("", THUMBS):
+            d = os.path.join(self.folder, sub)
+            try:
+                for n in os.listdir(d):
+                    p = os.path.join(d, n)
+                    if os.path.isdir(p):
+                        continue
+                    base = n[:-5] + ".jpg" if n.endswith(".json") else n
+                    if n.startswith(".") or (base not in keep_names and (sub or n.endswith(".json"))):
+                        os.remove(p)
+            except OSError:
+                pass
         self.refresh()
 
 
@@ -265,8 +330,6 @@ class Source:
 class EarthSource(Source):
     kind = "earth"
     download_keys = ("source", "earth_collection", "earth_crop")
-    splash = "loading-earth.jpg"
-    offline = "no-internet-earth.jpg"
 
     @property
     def folder_name(self):
@@ -299,7 +362,7 @@ class EarthSource(Source):
             url = f"{EPIC_URL}/archive/{collection}/{day:%Y/%m/%d}/jpg/{meta['image']}.jpg"
             data = http_get(url, timeout=60)
             pic = earth_picture(data, meta, self.cfg["earth_crop"])
-            save_jpeg(pic, library.folder, meta["image"] + ".jpg")
+            save_picture(pic, library.folder, meta["image"] + ".jpg", earth_details(meta, collection))
             log.info("Downloaded %s", url)
             done += 1
         return done
@@ -308,8 +371,6 @@ class EarthSource(Source):
 class SunSource(Source):
     kind = "sun"
     download_keys = ("source", "sun_channel", "sun_resolution", "sun_remove_text")
-    splash = "loading-sun.jpg"
-    offline = "no-internet-sun.jpg"
 
     @property
     def channel(self):
@@ -328,7 +389,9 @@ class SunSource(Source):
         if library.has(name):
             return False
         data = http_get(url)
-        save_jpeg(sun_picture(data, self.cfg["sun_remove_text"]), library.folder, name)
+        save_picture(sun_picture(data, self.cfg["sun_remove_text"]), library.folder, name,
+                     {"taken": f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}",
+                      "channel": self.channel, "resolution": self.cfg["sun_resolution"]})
         log.info("Downloaded %s", url)
         return True
 
