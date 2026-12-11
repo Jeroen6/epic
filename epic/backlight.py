@@ -6,8 +6,11 @@ block is programmed directly through /dev/mem, as the old brightness.sh did
 with WiringPi's gpio tool (which Bookworm no longer has). Audio is off in
 config.txt, so nothing else uses the PWM block.
 
-Without /dev/mem (not root, not a Pi) it falls back to on/off through
-/sys/class/backlight, and on a PC it does nothing.
+If the PWM block does not start (its clock does not run, or a register does
+not take the value written), GPIO 19 becomes a plain output instead: on/off
+only, the same as "pinctrl set 19 op dh". Without /dev/mem (not root, not a
+Pi) it falls back to on/off through /sys/class/backlight, and on a PC it does
+nothing.
 """
 import glob
 import logging
@@ -23,6 +26,7 @@ GPIO_OFF, PWM_OFF, CLK_OFF = 0x200000, 0x20C000, 0x101000
 CM_PASSWD = 0x5A000000
 CM_PWMCTL, CM_PWMDIV = 0xA0, 0xA4
 PWM_CTL, PWM_RNG2, PWM_DAT2 = 0x00, 0x20, 0x24
+GPSET0, GPCLR0 = 0x1C, 0x28
 PWEN2, MSEN2 = 1 << 8, 1 << 15
 RANGE = 1024
 CLOCK_DIV = 32            # 19.2 MHz / 32 / 1024: about 590 Hz, no visible flicker
@@ -58,8 +62,13 @@ class Backlight:
             finally:
                 os.close(fd)
             self.mem = True
-            self._setup()
-            log.info("Backlight: PWM on GPIO %d", PIN)
+            if self._setup():
+                log.info("Backlight: PWM on GPIO %d", PIN)
+            else:
+                self.mem = "gpio"
+                self._gpio_output()
+                log.warning("Backlight: PWM did not start (%s); GPIO %d on/off only, no dimming",
+                            self._registers(), PIN)
         except (OSError, ValueError) as e:
             self.mem = None
             paths = glob.glob("/sys/class/backlight/*/bl_power")
@@ -95,6 +104,26 @@ class Backlight:
         self._wr(self.pwm, PWM_RNG2, RANGE)
         self._wr(self.pwm, PWM_DAT2, RANGE)
         self._wr(self.pwm, PWM_CTL, (self._rd(self.pwm, PWM_CTL) & ~0xFF00) | PWEN2 | MSEN2)
+        time.sleep(0.001)
+        return self._running()
+
+    def _running(self):
+        """The clock runs (BUSY), the channel is on and the registers hold what was written."""
+        return (self._rd(self.clk, CM_PWMCTL) & 0x80 != 0
+                and self._rd(self.pwm, PWM_CTL) & (PWEN2 | MSEN2) == (PWEN2 | MSEN2)
+                and self._rd(self.pwm, PWM_RNG2) == RANGE
+                and (self._rd(self.gpio, 0x04) >> 27) & 7 == 2)
+
+    def _registers(self):
+        return (f"clk ctl {self._rd(self.clk, CM_PWMCTL):#x} div {self._rd(self.clk, CM_PWMDIV):#x}, "
+                f"pwm ctl {self._rd(self.pwm, PWM_CTL):#x} sta {self._rd(self.pwm, 0x04):#x} "
+                f"rng2 {self._rd(self.pwm, PWM_RNG2)}, fsel1 {self._rd(self.gpio, 0x04):#x}")
+
+    def _gpio_output(self):
+        """GPIO 19 as a plain output (function 001), switched on."""
+        sel = self._rd(self.gpio, 0x04)
+        self._wr(self.gpio, 0x04, (sel & ~(7 << 27)) | (1 << 27))
+        self._wr(self.gpio, GPSET0, 1 << PIN)
 
     def set(self, percent):
         """0 = off, 100 = full."""
@@ -102,7 +131,9 @@ class Backlight:
         if percent == self.level:
             return
         self.level = percent
-        if self.mem:
+        if self.mem == "gpio":
+            self._wr(self.gpio, GPSET0 if percent else GPCLR0, 1 << PIN)
+        elif self.mem:
             self._wr(self.pwm, PWM_DAT2, RANGE * percent // 100)
         elif self.sysfs:
             try:
@@ -114,3 +145,22 @@ class Backlight:
     def close(self):
         """Leave the screen lit (the console may want it)."""
         self.set(100)
+
+
+def main():
+    """Test by hand (stop the viewer first): sudo systemctl stop epic, then
+    sudo PYTHONPATH=/opt/epic/app python3 -m epic.backlight"""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    b = Backlight()
+    mode = {True: "PWM", "gpio": "GPIO on/off"}.get(b.mem, "sysfs on/off" if b.sysfs else "none")
+    print(f"Mode: {mode}")
+    if b.mem:
+        print("Registers:", b._registers())
+    for pct in (100, 50, 10, 0, 100):
+        print(f"{pct}% for 3 s")
+        b.set(pct)
+        time.sleep(3)
+
+
+if __name__ == "__main__":
+    main()
