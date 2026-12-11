@@ -28,7 +28,7 @@ padding-top:env(safe-area-inset-top);background:rgba(0,0,0,.88);border-bottom:1p
 
 /* Gallery: swipe through the kept pictures */
 .gallery{margin:0 -16px}
-.snap{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px calc(50% - 140px) 10px;scrollbar-width:none;overscroll-behavior-x:contain}
+.snap{position:relative;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px calc(50% - 140px) 10px;scrollbar-width:none;overscroll-behavior-x:contain}
 .snap::-webkit-scrollbar{display:none}
 .slide{flex:0 0 280px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:.4;transition:opacity .2s}
 .slide.mid{opacity:1}
