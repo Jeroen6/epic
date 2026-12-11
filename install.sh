@@ -190,6 +190,15 @@ $MARK_END
 EOF
 ok "Display block written"
 
+# The console would blank the screen after 10 minutes, and the kernel's
+# gpio-backlight driver then switches the backlight pin away from the viewer.
+CMDLINE="$BOOT_DIR/cmdline.txt"
+if [ -f "$CMDLINE" ] && ! grep -q 'consoleblank=0' "$CMDLINE"; then
+    cp "$CMDLINE" "$CMDLINE.epic-backup-$(date +%Y%m%d-%H%M%S)"
+    sed -i '1 s/$/ consoleblank=0/' "$CMDLINE"
+    ok "Console blanking off (consoleblank=0 in cmdline.txt)"
+fi
+
 # --- Tools ---------------------------------------------------------------------
 info "Installing display check"
 install -m 755 "$REPO_DIR/tools/epic-check" /usr/local/bin/epic-check

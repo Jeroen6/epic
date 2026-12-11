@@ -21,6 +21,7 @@ nmcli con delete epic-setup >/dev/null 2>&1 || true
 cp "$CONFIG" "$CONFIG.epic-uninstall-$(date +%Y%m%d-%H%M%S)"
 sed -i "/^${MARK_BEGIN//\//\\/}\$/,/^${MARK_END//\//\\/}\$/d" "$CONFIG"
 sed -i 's|^#epic-disabled# ||' "$CONFIG"
+[ -f "$BOOT_DIR/cmdline.txt" ] && sed -i '1 s/ consoleblank=0//' "$BOOT_DIR/cmdline.txt"
 
 systemctl disable -q hyperpixel2r-init.service 2>/dev/null || true
 rm -f /etc/systemd/system/hyperpixel2r-init.service /usr/local/bin/hyperpixel2r-init

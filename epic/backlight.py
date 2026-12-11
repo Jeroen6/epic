@@ -128,6 +128,12 @@ class Backlight:
     def set(self, percent):
         """0 = off, 100 = full."""
         percent = max(0, min(100, int(percent)))
+        if self.mem is True and not self._running():
+            # Something switched GPIO 19 back (the kernel's gpio-backlight
+            # driver, e.g. when the console blanks): take it again.
+            log.warning("Backlight: GPIO 19 was switched away from PWM (%s); setting it up again", self._registers())
+            self._setup()
+            self.level = None
         if percent == self.level:
             return
         self.level = percent
