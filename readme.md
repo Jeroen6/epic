@@ -120,9 +120,11 @@ system/            systemd units
 tools/             epic-update.py, epic-check
 ```
 
-## Credits
+## Licences and credits
 
-- Earth pictures: NASA EPIC team, DSCOVR
-- Sun pictures: courtesy of NASA/SDO and the AIA, EVE, and HMI science teams
-- Pimoroni hyperpixel2r: overlay and panel init (fetched at install time, not included here)
-- Inter Tight font by The Inter Project Authors (SIL Open Font License, `epic/data/fonts/OFL.txt`)
+The code is under the [MIT License](LICENSE). It is a rewrite of the original EPIC viewer by Matt Gray ([github.com/NatGrayYes/epic](https://github.com/NatGrayYes/epic)), on which this repository was started.
+
+- Earth pictures: NASA EPIC team, DSCOVR. Sun pictures: courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. NASA pictures are not copyrighted; they are downloaded at run time, not included here, and their use does not imply endorsement by NASA.
+- Inter Tight font by The Inter Project Authors, under the SIL Open Font License 1.1 (`epic/data/fonts/OFL.txt`).
+- Pimoroni hyperpixel2r: the display overlay and panel init, fetched from Pimoroni's repository at install time, not included here.
+- Installed from Raspberry Pi OS, not included here: pygame (LGPL-2.1), python3-qrcode (BSD), Avahi (LGPL-2.1), NetworkManager.
