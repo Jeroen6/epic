@@ -131,6 +131,7 @@ TONES = {   # line, fill (RGBA), text
     "info": (K["line"], (0, 0, 0, 230), K["white"]),
     "quiet": (K["dim"], (0, 0, 0, 220), K["white"]),
     "off": (K["divider"], (0, 0, 0, 200), K["off"]),
+    "sun": (K["sun"], (40, 26, 0, 230), K["sun"]),
 }
 
 
@@ -151,7 +152,7 @@ def draw_hex(big, cx, cy, r, line, fill, width=2):
     pygame.draw.polygon(big, fill, hex_points(cx, cy, r - width * 1.16, SS))
 
 
-def draw_icon(big, name, cx, cy, size, color):
+def draw_icon(big, name, cx, cy, size, color, dim=False):
     """Line icons on a 24-unit grid (the same as the settings page), centred on
     (cx, cy) screen pixels, drawn on the SS-sized surface."""
     k = size / 24 * SS
@@ -167,7 +168,7 @@ def draw_icon(big, name, cx, cy, size, color):
     def circle(x, y, r, width=None):
         pygame.draw.circle(big, color, P(x, y), r * k, w if width is None else width)
 
-    if name == "sun":
+    if name == "sun" and not dim:
         color = K["sun"]
     if name == "earth":
         circle(12, 12, 9)
@@ -231,7 +232,7 @@ class Menu:
         other = "sun" if src == "earth" else "earth"
         return [   # the middle, then clockwise from the top
             (None, None, big, small, "info"),
-            ("toggle-source", src, tr("mn_" + src), tr("mn_switch", to=tr("mn_" + other)), "on"),
+            ("toggle-source", "earth+sun", tr("mn_" + src), "", "sun" if src == "sun" else "on"),
             ("next", "next", tr("mn_next"), "", "normal"),
             ("play", "play", tr("mn_play"), "", "normal"),
             ("close", "close", tr("mn_close"), "", "quiet"),
@@ -248,7 +249,11 @@ class Menu:
         for (action, icon, label, small, tone), (cx, cy) in zip(self.cells, HEX_CENTRES):
             line, fill, color = TONES[tone]
             draw_hex(big, cx, cy, HEX_R, line, fill)
-            if icon:
+            if icon == "earth+sun":     # the source toggle: both, the one not showing dimmed
+                src = self.state["source"]
+                draw_icon(big, "earth", cx - 22, cy - 13, 34, color if src == "earth" else K["off"], dim=src != "earth")
+                draw_icon(big, "sun", cx + 22, cy - 13, 34, color if src == "sun" else K["off"], dim=src != "sun")
+            elif icon:
                 draw_icon(big, icon, cx, cy - (17 if small else 13), 38, color)
         s = shrink(big)
         for (action, icon, label, small, tone), (cx, cy) in zip(self.cells, HEX_CENTRES):
@@ -281,7 +286,7 @@ def status_picture(text, icon, title, subtitle, line, tone="normal", progress=No
     big = pygame.Surface((W * SS, H * SS))
     big.fill(K["bg"])
     pygame.draw.circle(big, K["divider"], (CX * SS, CY * SS), (R_FACE - 1) * SS, 2 * SS)
-    accent = TONES[tone][0]
+    accent = TONES["sun" if icon == "sun" and tone == "normal" else tone][0]
     r = 46
     step = math.sqrt(3) * r + 10
     cy0 = 170

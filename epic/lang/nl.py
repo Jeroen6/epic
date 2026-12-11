@@ -202,7 +202,6 @@ TEXTS = {
     "pic_size": "Resolutie",
     "js_of": "{i} VAN {n}",
     "js_on_screen": "OP HET SCHERM",
-    "mn_switch": "TIK: {to}",
     "mn_close": "SLUITEN",
     "ws_title": "WI-FI INSTELLEN",
     "ws_scan": "SCAN OM TE VERBINDEN, OF VUL IN",
