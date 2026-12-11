@@ -62,6 +62,7 @@ class Backlight:
             finally:
                 os.close(fd)
             self.mem = True
+            self._kernel_on()
             if self._setup():
                 log.info("Backlight: PWM on GPIO %d", PIN)
             else:
@@ -77,6 +78,24 @@ class Backlight:
                 log.info("Backlight: on/off only through %s (%s)", self.sysfs, e)
             elif os.name == "posix" and os.path.exists("/proc/device-tree"):
                 log.warning("Backlight: no control (%s)", e)
+
+    @staticmethod
+    def _kernel_on():
+        """Tell the kernel's gpio-backlight driver (from the overlay) that the
+        backlight is on. That driver still owns GPIO 19: whenever it applies its
+        own state (screen blanking, fb events) it switches the pin back to a
+        plain output, and with its state "off" that turns the screen dark, which
+        PiZeroAirRadar never runs into because it leaves GPIO 19 alone."""
+        for d in glob.glob("/sys/class/backlight/*"):
+            for name, value in (("bl_power", "0"), ("brightness", None)):
+                try:
+                    if value is None:
+                        with open(os.path.join(d, "max_brightness")) as f:
+                            value = f.read().strip()
+                    with open(os.path.join(d, name), "w") as f:
+                        f.write(value)
+                except OSError:
+                    pass
 
     @staticmethod
     def _rd(m, off):
