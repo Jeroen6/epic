@@ -129,6 +129,7 @@ TONES = {   # line, fill (RGBA), text
     "warn": (K["amber"], (0, 0, 0, 220), K["amber"]),
     "info": (K["line"], (0, 0, 0, 230), K["white"]),
     "quiet": (K["dim"], (0, 0, 0, 220), K["white"]),
+    "off": (K["divider"], (0, 0, 0, 200), K["off"]),
 }
 
 
@@ -224,14 +225,15 @@ class Menu:
         st = self.state
         src = st["source"]
         big, small = st.get("clock") or ("", "")
-        return [
+        other = "sun" if src == "earth" else "earth"
+        return [   # the middle, then clockwise from the top
             (None, None, big, small, "info"),
-            ("source-earth", "earth", tr("mn_earth"), "", "on" if src == "earth" else "normal"),
-            ("source-sun", "sun", tr("mn_sun"), "", "on" if src == "sun" else "normal"),
+            ("toggle-source", src, tr("mn_" + src), tr("mn_switch", to=tr("mn_" + other)), "on"),
             ("next", "next", tr("mn_next"), "", "normal"),
             ("play", "play", tr("mn_play"), "", "normal"),
+            ("close", "close", tr("mn_close"), "", "quiet"),
             ("wifi", "wifi", tr("mn_wifi"), "", "warn") if st.get("wifi")
-            else ("close", "close", tr("mn_close"), "", "quiet"),
+            else (None, "wifi", tr("mn_wifi"), "", "off"),
             ("bright", "bright", f"{st['brightness']}%", "", "normal"),
         ]
 
@@ -244,13 +246,16 @@ class Menu:
             line, fill, color = TONES[tone]
             draw_hex(big, cx, cy, HEX_R, line, fill)
             if icon:
-                draw_icon(big, icon, cx, cy - 13, 38, color)
+                draw_icon(big, icon, cx, cy - (17 if small else 13), 38, color)
         s = shrink(big)
         for (action, icon, label, small, tone), (cx, cy) in zip(self.cells, HEX_CENTRES):
             color = TONES[tone][2]
             if icon:
                 g = t.render(label, 16, color, "mono")
-                s.blit(g, g.get_rect(center=(cx, cy + 27)))
+                s.blit(g, g.get_rect(center=(cx, cy + (22 if small else 27))))
+                if small:
+                    g = t.render(small, 12, K["dim"], "sans")
+                    s.blit(g, g.get_rect(center=(cx, cy + 40)))
             else:
                 g = t.render(label, 34, color, "mono")
                 s.blit(g, g.get_rect(center=(cx, cy - 8)))
@@ -259,7 +264,8 @@ class Menu:
         return s
 
     def hit(self, x, y):
-        """Action at (x, y): a hexagon's action, None for the middle, "close" outside."""
+        """Action at (x, y): a hexagon's action, None for the middle (and a
+        Wi-Fi hexagon without Wi-Fi setup), "close" outside."""
         for (action, *_), (cx, cy) in zip(self.cells, HEX_CENTRES):
             if in_hex(x, y, cx, cy, HEX_R + HEX_GAP / 2):
                 return action

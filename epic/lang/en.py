@@ -208,6 +208,7 @@ TEXTS = {
     "pic_size": "Resolution",
     "js_of": "{i} OF {n}",
     "js_on_screen": "ON SCREEN",
+    "mn_switch": "TAP FOR {to}",
     "mn_close": "CLOSE",
     "ws_title": "WI-FI SETUP",
     "ws_scan": "SCAN TO JOIN, OR ENTER",

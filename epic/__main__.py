@@ -479,11 +479,11 @@ def main(argv=None):
                     elif action in ("next", "play"):
                         screen.set_menu(None)
                         (player.next if action == "next" else player.play)(now)
-                    elif action in ("source-earth", "source-sun"):
-                        if cfg["source"] != action[7:]:
-                            cfg = dict(cfg, source=action[7:])
-                            persist()
-                            change_source(cfg, now)
+                    elif action == "toggle-source":
+                        screen.set_menu(None)
+                        cfg = dict(cfg, source="sun" if cfg["source"] == "earth" else "earth")
+                        persist()
+                        change_source(cfg, now)
                     elif action == "bright":     # 25, 50, 75, 100, then 25 again
                         level = next((v for v in BRIGHTNESS_LEVELS if v > cfg["brightness"]), BRIGHTNESS_LEVELS[0])
                         cfg = dict(cfg, brightness=level)
