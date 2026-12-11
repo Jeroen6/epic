@@ -17,7 +17,7 @@ from .netinfo import local_ip, mac_address
 from .widgets import Fields, choice
 
 # Status box: status key -> label st_<key>. The page's script updates these by id (st-<key>).
-STATUS_ROWS = ("showing", "pictures", "downloads", "last_check", "next_check", "screen", "uptime")
+STATUS_ROWS = ("address", "showing", "pictures", "downloads", "last_check", "next_check", "screen", "uptime")
 
 
 def page(title, body, js="", bar=None):

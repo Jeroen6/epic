@@ -35,6 +35,7 @@ TEXTS = {
     "health_ok": "OK",
     "health_kept": "OFFLINE, BEWAARDE FOTO'S",
     "health_no_pictures": "GEEN FOTO'S",
+    "st_address": "ADRES",
     "st_showing": "TOONT",
     "st_pictures": "BEWAARD",
     "st_pictures_n": "{n}, nieuwste {newest}",

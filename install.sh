@@ -224,13 +224,13 @@ setup_checkout() {
 install_app() {
     info "Installing the EPIC viewer"
     need=""
-    for pkg in python3-pygame; do dpkg -s "$pkg" >/dev/null 2>&1 || need="$need $pkg"; done
+    for pkg in python3-pygame avahi-utils; do dpkg -s "$pkg" >/dev/null 2>&1 || need="$need $pkg"; done
     if [ -n "$need" ]; then
         export DEBIAN_FRONTEND=noninteractive
         [ "$APP_ONLY" -eq 1 ] && apt-get update -qq
         apt-get install -y -qq $need
     fi
-    ok "python3-pygame $(dpkg-query -W -f='${Version}' python3-pygame)"
+    ok "python3-pygame $(dpkg-query -W -f='${Version}' python3-pygame), avahi-utils (announces epic-XXXX.local)"
 
     mkdir -p "$APP_DIR"
     rm -rf "$APP_DIR/epic"

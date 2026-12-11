@@ -20,6 +20,7 @@ import threading
 import time
 
 from .i18n import t
+from .mdns import device_id
 from .qr import qr_matrix
 
 log = logging.getLogger(__name__)
@@ -31,14 +32,7 @@ AP_NAME = "epic-setup"      # NetworkManager connection name
 def _setup_ssid():
     """EPIC-setup-89AB: the last 4 hex digits of this Pi's Wi-Fi MAC address,
     so two viewers (or a neighbour's) never share a setup network name."""
-    try:
-        with open(f"/sys/class/net/{IFACE}/address") as f:
-            mac = f.read().strip().replace(":", "")
-        if len(mac) == 12:
-            return f"EPIC-setup-{mac[-4:].upper()}"
-    except OSError:
-        pass
-    return "EPIC-setup"
+    return f"EPIC-setup-{device_id().upper()}"
 
 
 AP_SSID = _setup_ssid()

@@ -10,7 +10,6 @@ import datetime
 import logging
 import os
 import signal
-import socket
 import sys
 import time
 
@@ -22,6 +21,7 @@ import pygame  # noqa: E402,F401  (import early so the env vars above apply)
 from . import i18n, update  # noqa: E402
 from .config import State, default_config_path, load_config, save_config, state_dir, writable_config_path  # noqa: E402
 from .display import Rotator  # noqa: E402
+from .mdns import Alias  # noqa: E402
 from .i18n import t  # noqa: E402
 from .render import Menu, Screen, Text, load_picture, status_picture  # noqa: E402
 from .sources import Fetcher, Library, make_source  # noqa: E402
@@ -99,11 +99,6 @@ def picture_label(source, path, with_date=True):
     if when is None:
         return ""
     return when.astimezone().strftime("%Y-%m-%d %H:%M")
-
-
-def mdns_name():
-    """epic.local: the Pi's hostname, as Avahi announces it."""
-    return socket.gethostname().split(".")[0].lower() + ".local"
 
 
 def picture_clock(source, path):
@@ -360,6 +355,10 @@ def main(argv=None):
         web.wifi = wifi
         web.get_library = lambda: (library, source)
     auto_update = update.AutoUpdate() if on_pi else None
+    alias = Alias()
+
+    def mdns_name():
+        return alias.name()
 
     running = [True]
 
@@ -510,6 +509,8 @@ def main(argv=None):
             # Once a second: backlight, bottom-edge text, status for the settings page.
             if now >= next_slow:
                 next_slow = now + 1.0
+                if int(now) % 30 == 0 or alias.proc is None:
+                    alias.tick(local_ip())
                 screen_on = not in_night(cfg) or now < night_wake_until
                 if backlight:
                     backlight.set(cfg["brightness"] if screen_on else 0)
@@ -526,6 +527,7 @@ def main(argv=None):
             if web and now >= next_status:
                 next_status = now + 1.0
                 status = make_status(cfg, source, library, fetcher, player, screen_on, now - started)
+                status["address"] = "http://" + mdns_name() + "/"
 
             if not screen_on:
                 time.sleep(0.2)            # dark: no drawing, only touch
@@ -563,6 +565,7 @@ def main(argv=None):
                 time.sleep(delay)
     finally:
         fetcher.stop()
+        alias.stop()
         if web:
             web.stop()
         if backlight:
