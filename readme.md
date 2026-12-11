@@ -12,7 +12,7 @@ Version 3 runs on Raspberry Pi OS Lite (Bookworm) without a desktop, the same wa
 ## Using it
 
 - **Tap** the screen: earth shows the next picture; sun plays all kept pictures as a short film.
-- **Hold a finger on the screen for 1.5 s**: quick menu, a honeycomb of seven hexagons: the picture's time in the middle, around it one Earth/Sun toggle (switches and closes the menu), next, play, close, Wi-Fi setup and brightness (25, 50, 75, 100 % per tap). Tap outside the hexagons to close. While it is open the bottom edge shows the version and IP address.
+- **Hold a finger on the screen for 1.5 s**: quick menu, a honeycomb of seven hexagons: the picture's time in the middle, around it one Earth/Sun toggle (switches and closes the menu), next, play, close, Wi-Fi (a QR code of the settings page, its address, and Reset Wi-Fi) and brightness (25, 50, 75, 100 % per tap). Tap outside the hexagons to close. While it is open the bottom edge shows the version and IP address.
 - **Settings page**: **http://epic.local/** (or the Pi's IP address), made for a phone on the same network. The bar at the top switches between Earth and Sun. Below it you swipe through all kept pictures, with when each was taken and, for Earth, the point in the middle of the view and DSCOVR's distance; "Show this" puts one on the round screen. Further down: status, and every setting below. Changes apply at once, no restart.
 - While there are no pictures yet the round screen shows what the downloads are doing. Without internet the kept pictures keep showing; with none at all it says so and retries every 5 minutes.
 

@@ -101,6 +101,11 @@ def picture_label(source, path, with_date=True):
     return when.astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def mdns_name():
+    """epic.local: the Pi's hostname, as Avahi announces it."""
+    return socket.gethostname().split(".")[0].lower() + ".local"
+
+
 def picture_clock(source, path):
     """("13:12", "8 DEC 2026"): the picture's local time, for the middle of the menu."""
     when = source.picture_time(os.path.basename(path)) if path else None
@@ -372,8 +377,10 @@ def main(argv=None):
             web.sync(cfg)
 
     def menu_state():
+        ip = local_ip()
         return {"source": cfg["source"], "brightness": cfg["brightness"], "wifi": wifi is not None,
-                "clock": picture_clock(source, player.path)}
+                "clock": picture_clock(source, player.path), "ip": ip,
+                "url": f"http://{mdns_name()}{'' if cfg['web_port'] in (80, 0) else ':%d' % cfg['web_port']}/"}
 
     def change_source(new_cfg, now):
         nonlocal source, library, fetcher
@@ -474,7 +481,11 @@ def main(argv=None):
                     menu.touch(now)
                     if action == "close":
                         screen.set_menu(None)
-                    elif action == "wifi":
+                    elif action == "wifi-menu":
+                        menu.open_wifi()
+                        screen.changed = True
+                        continue
+                    elif action == "wifi-reset" and wifi:
                         screen.set_menu(None)
                         wifi.start_setup()
                     elif action in ("next", "play"):
@@ -506,7 +517,7 @@ def main(argv=None):
                     # Menu open, or the start-up screen: how to reach the settings page.
                     ver = update.version()
                     ip = local_ip()
-                    where = f"{ip}  ·  {socket.gethostname().split('.')[0].lower()}.local" if ip else t("scr_no_network")
+                    where = f"{ip}  ·  {mdns_name()}" if ip else t("scr_no_network")
                     screen.set_edge(f"{'v' if ver[:1].isdigit() else ''}{ver}  ·  {where}")
                 elif cfg["show_date"]:
                     screen.set_edge(picture_label(source, player.path))

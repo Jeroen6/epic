@@ -10,6 +10,7 @@ import os
 import pygame
 
 from .i18n import t as tr
+from .qr import qr_matrix
 
 W = H = 480
 CX = CY = 240
@@ -216,6 +217,8 @@ class Menu:
         self.timeout = timeout
         self.rect = SCREEN.copy()
         self.cells = []
+        self.page = "main"          # or "wifi": QR code of the settings page, reset Wi-Fi
+        self.wifi_cells = []
         self.surface = self._build()
 
     def touch(self, now):
@@ -235,12 +238,17 @@ class Menu:
             ("next", "next", tr("mn_next"), "", "normal"),
             ("play", "play", tr("mn_play"), "", "normal"),
             ("close", "close", tr("mn_close"), "", "quiet"),
-            ("wifi", "wifi", tr("mn_wifi"), "", "warn") if st.get("wifi")
-            else (None, "wifi", tr("mn_wifi"), "", "off"),
+            ("wifi-menu", "wifi", tr("mn_wifi"), "", "warn"),
             ("bright", "bright", f"{st['brightness']}%", "", "normal"),
         ]
 
+    def open_wifi(self):
+        self.page = "wifi"
+        self.surface = self._build()
+
     def _build(self):
+        if self.page == "wifi":
+            return self._build_wifi()
         t = self.text
         self.cells = self._cells()
         big = pygame.Surface((W * SS, H * SS), pygame.SRCALPHA)
@@ -270,9 +278,51 @@ class Menu:
                 s.blit(g, g.get_rect(center=(cx, cy + 22)))
         return s
 
+    WIFI_HEX = ((CX - 78, 352), (CX + 78, 352))
+
+    def _build_wifi(self):
+        """How to reach the settings page: QR code of its .local address, the
+        address and the IP; Close and Reset Wi-Fi below."""
+        t = self.text
+        st = self.state
+        self.wifi_cells = [("close", "close", tr("mn_close"), "quiet"),
+                           ("wifi-reset", "wifi", tr("mn_wifi_reset"), "warn") if st.get("wifi")
+                           else (None, "wifi", tr("mn_wifi_reset"), "off")]
+        big = pygame.Surface((W * SS, H * SS), pygame.SRCALPHA)
+        pygame.draw.circle(big, (0, 0, 0, 225), (CX * SS, CY * SS), R_FACE * SS)
+        for (action, icon, label, tone), (cx, cy) in zip(self.wifi_cells, self.WIFI_HEX):
+            line, fill, color = TONES[tone]
+            draw_hex(big, cx, cy, HEX_R - 6, line, fill)
+            draw_icon(big, icon, cx, cy - 12, 32, color)
+        s = shrink(big)
+        for (action, icon, label, tone), (cx, cy) in zip(self.wifi_cells, self.WIFI_HEX):
+            g = t.render(label, 14, TONES[tone][2], "mono")
+            s.blit(g, g.get_rect(center=(cx, cy + 24)))
+        url = st.get("url", "")
+        matrix = qr_matrix(url) if url else None
+        y = 44
+        if matrix:
+            px = max(3, min(7, 150 // len(matrix)))
+            q = _qr(matrix, px)
+            s.blit(q, q.get_rect(midtop=(CX, y)))
+            y += q.get_height() + 10
+        else:
+            y += 70
+        for txt, size, color, face in ((url.replace("http://", "").rstrip("/"), 20, K["cyan"], "bold"),
+                                       (st.get("ip") or tr("scr_no_network"), 14, K["dim"], "sans")):
+            g = t.render(txt, size, color, face)
+            s.blit(g, g.get_rect(midtop=(CX, y)))
+            y += g.get_height() + 2
+        return s
+
     def hit(self, x, y):
         """Action at (x, y): a hexagon's action, None for the middle (and a
         Wi-Fi hexagon without Wi-Fi setup), "close" outside."""
+        if self.page == "wifi":
+            for (action, *_), (cx, cy) in zip(self.wifi_cells, self.WIFI_HEX):
+                if in_hex(x, y, cx, cy, HEX_R):
+                    return action
+            return None if (x - CX) ** 2 + (y - CY) ** 2 < 200 ** 2 else "close"
         for (action, *_), (cx, cy) in zip(self.cells, HEX_CENTRES):
             if in_hex(x, y, cx, cy, HEX_R + HEX_GAP / 2):
                 return action

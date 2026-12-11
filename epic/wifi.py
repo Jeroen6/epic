@@ -20,6 +20,7 @@ import threading
 import time
 
 from .i18n import t
+from .qr import qr_matrix
 
 log = logging.getLogger(__name__)
 
@@ -110,19 +111,11 @@ def connection_names():
 
 
 def wifi_qr(ssid, password):
-    """QR matrix (list of rows of bools) a phone camera reads as "join this
-    Wi-Fi", or None when python3-qrcode is not installed."""
-    try:
-        import qrcode
-    except ImportError:
-        return None
-
+    """QR matrix a phone camera reads as "join this Wi-Fi", or None when
+    python3-qrcode is not installed."""
     def esc(s):
         return re.sub(r'([\\;,:"])', r"\\\1", s)
-    q = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_L)
-    q.add_data(f"WIFI:T:WPA;S:{esc(ssid)};P:{esc(password)};;")
-    q.make(fit=True)
-    return q.get_matrix()
+    return qr_matrix(f"WIFI:T:WPA;S:{esc(ssid)};P:{esc(password)};;")
 
 
 PASSWORD_FILE = "/var/lib/epic/wifi-setup-password"
