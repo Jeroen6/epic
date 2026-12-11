@@ -46,10 +46,20 @@ def peripheral_base():
 
 
 class Backlight:
-    def __init__(self):
+    def __init__(self, dimming=False):
         self.mem = None
         self.level = None
         self.sysfs = None
+        if not dimming:
+            # As PiZeroAirRadar: GPIO 19 stays with the kernel and the screen is on.
+            # Only "screen off at night" switches it, through the kernel's own driver.
+            paths = glob.glob("/sys/class/backlight/*/bl_power")
+            self.sysfs = paths[0] if paths else None
+            self.on_off = True
+            log.info("Backlight: left to the kernel (dimming off)%s",
+                     f"; night off through {self.sysfs}" if self.sysfs else "")
+            return
+        self.on_off = False
         try:
             base = peripheral_base()
             if base not in (0x20000000, 0x3F000000):
@@ -147,6 +157,19 @@ class Backlight:
     def set(self, percent):
         """0 = off, 100 = full."""
         percent = max(0, min(100, int(percent)))
+        if self.on_off:
+            # Write only when switching to or from off: never touch it otherwise.
+            if (percent == 0) != (self.level == 0 if self.level is not None else False):
+                self.level = percent
+                if self.sysfs:
+                    try:
+                        with open(self.sysfs, "w") as f:
+                            f.write("4" if percent == 0 else "0")
+                    except OSError as e:
+                        log.warning("Cannot switch the backlight: %s", e)
+            else:
+                self.level = percent
+            return
         if self.mem is True and not self._running():
             # Something switched GPIO 19 back (the kernel's gpio-backlight
             # driver, e.g. when the console blanks): take it again.
@@ -169,6 +192,8 @@ class Backlight:
 
     def close(self):
         """Leave the screen lit (the console may want it)."""
+        if self.on_off and self.level != 0:
+            return
         self.set(100)
 
 
@@ -176,7 +201,7 @@ def main():
     """Test by hand (stop the viewer first): sudo systemctl stop epic, then
     sudo PYTHONPATH=/opt/epic/app python3 -m epic.backlight"""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    b = Backlight()
+    b = Backlight(dimming=True)
     mode = {True: "PWM", "gpio": "GPIO on/off"}.get(b.mem, "sysfs on/off" if b.sysfs else "none")
     print(f"Mode: {mode}")
     if b.mem:

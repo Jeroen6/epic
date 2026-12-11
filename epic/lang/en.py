@@ -111,6 +111,8 @@ TEXTS = {
     # Display
     "h_display": "DISPLAY",
     "nf_brightness": "Brightness",
+    "tg_dimming": "Dimming (experimental)",
+    "hint_dimming": "Uses the brightness above. On some screens it turns the backlight off; then leave it off. Takes effect after a restart.",
     "tg_show_date": "Date and time along the bottom",
     "tg_night_off": "Screen off at night",
     "nf_night_from": "Off from",

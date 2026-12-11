@@ -174,6 +174,8 @@ def section_display(f):
               f'<input type="range" id="brightness" name="brightness" min="5" max="100" step="5" '
               f'value="{f.value("brightness")}" oninput="$(\'brightness-out\').value=this.value">'
               f'{f.error("brightness")}</div>'
+            + f.toggle("dimming")
+            + f'<div class="hint">{t("hint_dimming")}</div>'
             + f.toggle("show_date")
             + f.toggle("night_off")
             + '<div class="grid">' + f.time("night_from") + f.time("night_to") + "</div>"

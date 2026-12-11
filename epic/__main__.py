@@ -306,7 +306,7 @@ def main(argv=None):
     backlight = None
     if on_pi:
         from .backlight import Backlight
-        backlight = Backlight()
+        backlight = Backlight(cfg["dimming"])
 
     def start_source(cfg):
         src = make_source(cfg)

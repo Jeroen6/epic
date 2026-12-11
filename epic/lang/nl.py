@@ -107,6 +107,8 @@ TEXTS = {
     "ch_HMID": "HMI · dopplergram",
     "h_display": "SCHERM",
     "nf_brightness": "Helderheid",
+    "tg_dimming": "Dimmen (experimenteel)",
+    "hint_dimming": "Gebruikt de helderheid hierboven. Op sommige schermen gaat de achtergrondverlichting dan uit; laat het dan uit. Werkt na een herstart.",
     "tg_show_date": "Datum en tijd onderaan",
     "tg_night_off": "Scherm 's nachts uit",
     "nf_night_from": "Uit vanaf",

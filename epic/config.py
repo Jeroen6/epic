@@ -37,6 +37,9 @@ DEFAULTS = {
     "show_date": False,
     # Backlight, percent. Night: screen off between these local times.
     "brightness": 50,
+    # Dimming drives the backlight pin (GPIO 19) with PWM. Off: the pin is left
+    # to the kernel, as in PiZeroAirRadar, and the screen is simply on.
+    "dimming": False,
     "night_off": False,
     "night_from": "23:00",
     "night_to": "07:00",
@@ -80,7 +83,7 @@ LIMITS = {
     "web_port": (0, 65535),
 }
 INTEGERS = ("earth_keep", "earth_check_minutes", "sun_keep", "sun_check_minutes", "fps", "brightness", "web_port")
-TOGGLES = ("earth_crop", "sun_remove_text", "show_date", "night_off", "touch_swap_xy", "touch_invert_x",
+TOGGLES = ("earth_crop", "sun_remove_text", "show_date", "dimming", "night_off", "touch_swap_xy", "touch_invert_x",
            "touch_invert_y", "wifi_setup", "auto_update")
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
