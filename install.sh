@@ -137,8 +137,8 @@ ok "Pimoroni files in $VENDOR_DIR"
 info "Building device tree overlay"
 # Pimoroni's overlay drives the backlight (GPIO 19) with the on/off
 # "gpio-backlight" driver. Our copy uses "pwm-backlight" on the PWM block
-# instead (GPIO 19 = PWM1; dtoverlay=pwm,pin=19,func=2 in config.txt gives it
-# the pin), so the kernel itself offers brightness 0..100 in
+# instead (GPIO 19 = PWM1, given to the PWM block by the same overlay), so
+# the kernel itself offers brightness 0..100 in
 # /sys/class/backlight and nobody fights over the pin. The Zero W has no
 # analogue audio, so the PWM block is free.
 python3 - "$VENDOR_DIR/src/hyperpixel2r-overlay.dts" "$PREFIX/vendor/hyperpixel2r-epic.dts" <<'PYEOF'
@@ -152,6 +152,29 @@ new, n = re.subn(r'compatible = "gpio-backlight";\s*gpios = <&gpio 19 0>;\s*defa
                  '                default-brightness-level = <100>;', s)
 if n != 1:
     sys.exit("backlight node not found in Pimoroni's overlay")
+# Switch the PWM block on and give it GPIO 19 (PWM1, Alt5) in this same
+# overlay, rather than relying on a second dtoverlay=pwm line.
+pwm = """    fragment@5 {
+        target = <&gpio>;
+        __overlay__ {
+            epic_pwm_pins: epic_pwm_pins {
+                brcm,pins = <19>;
+                brcm,function = <2>;
+            };
+        };
+    };
+    fragment@6 {
+        target = <&pwm>;
+        __overlay__ {
+            pinctrl-names = "default";
+            pinctrl-0 = <&epic_pwm_pins>;
+            status = "okay";
+        };
+    };
+    __overrides__ {"""
+new, n = re.subn(r"    __overrides__ \{", lambda m: pwm, new)
+if n != 1:
+    sys.exit("__overrides__ not found in Pimoroni's overlay")
 open(sys.argv[2], "w").write(new)
 PYEOF
 dtc -q -@ -I dts -O dtb -o "$OVERLAY_DIR/hyperpixel2r.dtbo" "$PREFIX/vendor/hyperpixel2r-epic.dts"
@@ -198,7 +221,6 @@ sed -i "/^${MARK_BEGIN//\//\\/}\$/,/^${MARK_END//\//\\/}\$/d" "$CONFIG"
 cat >> "$CONFIG" <<EOF
 $MARK_BEGIN
 [all]
-dtoverlay=pwm,pin=19,func=2
 dtoverlay=hyperpixel2r
 enable_dpi_lcd=1
 display_default_lcd=1
