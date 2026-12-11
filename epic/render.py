@@ -229,7 +229,6 @@ class Menu:
         st = self.state
         src = st["source"]
         big, small = st.get("clock") or ("", "")
-        other = "sun" if src == "earth" else "earth"
         return [   # the middle, then clockwise from the top
             (None, None, big, small, "info"),
             ("toggle-source", "earth+sun", tr("mn_" + src), "", "sun" if src == "sun" else "on"),
