@@ -106,7 +106,6 @@ Click = tap, right-click or `M` = quick menu, `N` = next, `P` = play, `Esc` = qu
 - No X desktop: it writes to the framebuffer directly, which frees most of the Zero's 512 MB.
 - Downloads have timeouts and retries; a stalled connection never freezes the screen. IPv4 is tried first, because sdo.gsfc.nasa.gov publishes an IPv6 address that does not answer.
 - Dimming uses the BCM2835's hardware PWM on GPIO 19 through `/sys/class/pwm`; see the next section.
-- Wooden turned enclosure was made by a local artisan.
 
 ## Backlight: how EPIC differs from Pimoroni's setup
 
@@ -156,3 +155,4 @@ The code is under the [MIT License](LICENSE). It is a rewrite of the original EP
 - Inter Tight font by The Inter Project Authors, under the SIL Open Font License 1.1 (`epic/data/fonts/OFL.txt`).
 - Pimoroni hyperpixel2r: the display overlay and panel init, fetched from Pimoroni's repository at install time, not included here.
 - Installed from Raspberry Pi OS, not included here: pygame (LGPL-2.1), python3-qrcode (BSD), Avahi (LGPL-2.1), NetworkManager.
+- Wooden turned enclosure was made by a local artisan.
