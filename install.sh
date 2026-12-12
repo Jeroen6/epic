@@ -200,6 +200,7 @@ $MARK_BEGIN
 [all]
 dtoverlay=hyperpixel2r
 dtoverlay=pwm,pin=19,func=2
+gpio=19=op,dh
 enable_dpi_lcd=1
 display_default_lcd=1
 dpi_group=2
