@@ -12,7 +12,7 @@ Version 3 runs on Raspberry Pi OS Lite (Bookworm) without a desktop, the same wa
 ## Using it
 
 - **Tap** the screen: earth shows the next picture; sun plays all kept pictures as a short film.
-- **Hold a finger on the screen for 1.5 s**: quick menu, a honeycomb of seven hexagons: the picture's time in the middle, around it one Earth/Sun toggle (switches and closes the menu), next, play, close, Wi-Fi (a QR code of the settings page, its address, and Reset Wi-Fi) and brightness (25, 50, 75, 100 % per tap, with dimming on). Tap outside the hexagons to close. While it is open the bottom edge shows the version and IP address.
+- **Hold a finger on the screen for 1.5 s**: quick menu, a honeycomb of seven hexagons: the picture's time in the middle, around it one Earth/Sun toggle (switches and closes the menu), next, play, close, Wi-Fi (a QR code of the settings page, its address, and Reset Wi-Fi) and brightness (25, 50, 75, 100 % per tap). Tap outside the hexagons to close. While it is open the bottom edge shows the version and IP address.
 - **Settings page**: **http://epic.local/** (or the Pi's IP address). Each viewer also answers to its own name, **epic-XXXX.local** (the last four characters of its MAC address, as in its setup network EPIC-setup-XXXX), so two viewers on one network never get mixed up; the round screen and its QR code show that name, made for a phone on the same network. The bar at the top switches between Earth and Sun. Below it you swipe through all kept pictures, with when each was taken and, for Earth, the point in the middle of the view and DSCOVR's distance; "Show this" puts one on the round screen. Further down: status, and every setting below. Changes apply at once, no restart.
 - While there are no pictures yet the round screen shows what the downloads are doing. Without internet the kept pictures keep showing; with none at all it says so and retries every 5 minutes.
 
@@ -31,8 +31,8 @@ Version 3 runs on Raspberry Pi OS Lite (Bookworm) without a desktop, the same wa
 | `play_frame_seconds` | 0.15 | Time per picture when playing (tap) |
 | `fps` | 15 | Frame rate during fades; between fades nothing is drawn |
 | `show_date` | off | Date and time of the picture along the bottom edge |
-| `brightness` | 50 | Backlight, percent (only with `dimming`) |
-| `dimming` | false | Experimental: dim through PWM on GPIO 19. Off, the backlight is left to the kernel and simply on; on some setups dimming turns the screen dark |
+| `brightness` | 50 | Backlight, percent |
+| `dimming` | false | Only used without the PWM backlight below (the standard Pimoroni setup): then dims by writing the PWM registers directly, which can turn the screen dark |
 | `night_off`, `night_from`, `night_to` | off, 23:00, 07:00 | Screen off at night; a tap lights it for a minute |
 | `rotation` | 0 | Turn the picture 90, 180 or 270 degrees clockwise |
 | `touch_swap_xy`, `touch_invert_x`, `touch_invert_y` | off | Only if taps land in the wrong place |
@@ -99,7 +99,27 @@ Click = tap, right-click or `M` = quick menu, `N` = next, `P` = play, `Esc` = qu
 - Between fades nothing is drawn and the screen is not touched: the CPU is idle. The main loop wakes 20 times a second to read the touch screen.
 - No X desktop: it writes to the framebuffer directly, which frees most of the Zero's 512 MB.
 - Downloads have timeouts and retries; a stalled connection never freezes the screen. IPv4 is tried first, because sdo.gsfc.nasa.gov publishes an IPv6 address that does not answer.
-- Dimming (off by default) uses the BCM2835's hardware PWM on GPIO 19 (no `gpio` tool, which Bookworm does not have).
+- Dimming uses the BCM2835's hardware PWM on GPIO 19 through `/sys/class/pwm`; see the next section.
+
+## Backlight: how EPIC differs from Pimoroni's setup
+
+Pimoroni's overlay gives the backlight pin (GPIO 19) to the kernel's `gpio-backlight` driver: on or off only, and it overrides anything else that drives the pin. For dimming, `install.sh` changes that:
+
+- It builds its own copy of Pimoroni's overlay (`/opt/epic/vendor/hyperpixel2r-epic.dts`, compiled to `overlays/hyperpixel2r.dtbo`) without the `gpio-backlight` node. The display pin setup that node carried moves to the touch I2C node. Pimoroni's file itself is not changed.
+- In `config.txt`, inside the block marked "EPIC viewer display": `dtoverlay=pwm,pin=19,func=2` (the stock Raspberry Pi overlay; GPIO 19 becomes PWM1, which the Zero W's missing analogue audio leaves free) and `gpio=19=op,dh` (the firmware switches the backlight on at power-up).
+- The viewer dims through `/sys/class/pwm/pwmchip0/pwm1`. If that is missing, it switches GPIO 19 fully on.
+
+At boot the screen is dark for a few seconds, then full, then dimmed once the viewer starts.
+
+**Back to the standard Pimoroni way** (backlight always on, no dimming):
+
+```
+sudo dtc -q -@ -I dts -O dtb -o /boot/firmware/overlays/hyperpixel2r.dtbo /opt/epic/vendor/hyperpixel2r/src/hyperpixel2r-overlay.dts
+sudo sed -i -E '/^(dtoverlay=pwm,pin=19,func=2|gpio=19=op,dh)$/d' /boot/firmware/config.txt
+sudo reboot
+```
+
+Running `install.sh` again puts the EPIC way back. `uninstall.sh` removes both.
 
 ## Layout
 
