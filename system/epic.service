@@ -1,0 +1,19 @@
+# Installed by EPIC install.sh
+[Unit]
+Description=EPIC viewer (earth and sun pictures on the round screen)
+After=hyperpixel2r-init.service network.target
+Wants=hyperpixel2r-init.service
+
+[Service]
+Type=simple
+# Root for /dev/fb0, the touch device, the backlight PWM (/dev/mem) and the console mode.
+Environment=PYTHONPATH=/opt/epic/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m epic
+Restart=always
+RestartSec=5
+StateDirectory=epic
+Nice=-5
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

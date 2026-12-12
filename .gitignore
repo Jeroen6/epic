@@ -1,5 +1,9 @@
-data/
+__pycache__/
+*.pyc
+/config.json
+/epic/VERSION
 debug
 lastCheck
-__pycache__/
 originals/
+/data/
+/epic/data/fonts/B612*

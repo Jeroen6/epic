@@ -1,0 +1,7 @@
+# Everything here runs on the Pi: keep LF line endings even on a Windows checkout.
+* text=auto eol=lf
+*.ttf binary
+*.jpg binary
+*.png binary
+*.pdf binary
+*.pdn binary

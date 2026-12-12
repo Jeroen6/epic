@@ -1,0 +1,96 @@
+@font-face{font-family:IT;font-weight:400;src:url(/fonts/it-400.ttf)}
+@font-face{font-family:IT;font-weight:500;src:url(/fonts/it-500.ttf)}
+@font-face{font-family:IT;font-weight:600;src:url(/fonts/it-600.ttf)}
+@font-face{font-family:IT;font-weight:700;src:url(/fonts/it-700.ttf)}
+:root{color-scheme:dark;--line:#3a3f45;--dim:#9aa3ad;--off:#6b737c;--white:#fff;--cyan:#00e5ff;--green:#33ff77;
+--amber:#ffb000;--red:#ff3b30;--box:#07090b;--cut:14px;--cut-s:8px;
+--chamfer:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+--corners:linear-gradient(135deg,transparent 5.1px,var(--lc) 5.1px,var(--lc) 6.6px,transparent 6.6px) top left/9px 9px no-repeat,linear-gradient(-45deg,transparent 5.1px,var(--lc) 5.1px,var(--lc) 6.6px,transparent 6.6px) bottom right/9px 9px no-repeat;
+--chamfer-s:polygon(var(--cut-s) 0,100% 0,100% calc(100% - var(--cut-s)),calc(100% - var(--cut-s)) 100%,0 100%,0 var(--cut-s))}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--white);font:500 15px/1.4 IT,'Helvetica Neue',Helvetica,Arial,sans-serif;
+-webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums}
+main{max-width:480px;margin:0 auto;padding:0 16px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+form{display:flex;flex-direction:column;gap:14px;margin:0}
+
+/* Slim bar pinned to the top: name, Earth | Sun, health */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;height:54px;padding:0 16px;
+padding-top:env(safe-area-inset-top);background:rgba(0,0,0,.88);border-bottom:1px solid var(--line);
+-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.bar .app{font-weight:700;font-size:15px;letter-spacing:3px}
+.bar .sub{font-size:12px;letter-spacing:2px;color:var(--dim)}
+.bar-src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;width:150px;clip-path:var(--chamfer-s);border:1px solid var(--line)}
+.bar-src button{min-height:32px;border:0;background:none;padding:0;color:var(--white);font-size:12px;font-weight:600;letter-spacing:1.5px;clip-path:none}
+.bar-src button.on{color:#000;background:var(--green)}
+.badge{margin-left:auto;font-size:11px;font-weight:600;letter-spacing:1.5px;padding:3px 6px;border:1px solid var(--dim);color:var(--dim);text-transform:uppercase;white-space:nowrap}
+.ok{color:var(--green);border-color:var(--green)}.caution{color:var(--amber);border-color:var(--amber)}
+.fail{color:var(--red);border-color:var(--red)}
+
+/* Gallery: swipe through the kept pictures */
+.gallery{margin:0 -16px}
+.snap{position:relative;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px calc(50% - 140px) 10px;scrollbar-width:none;overscroll-behavior-x:contain}
+.snap::-webkit-scrollbar{display:none}
+.slide{flex:0 0 280px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:.4;transition:opacity .2s}
+.slide.mid{opacity:1}
+.slide img{width:280px;height:280px;border-radius:50%;background:#0b0d10;display:block}
+.slide.mid img{box-shadow:0 0 0 1px var(--cyan),0 0 0 6px #000,0 0 0 7px var(--line)}
+.slide .when{font-size:16px;font-weight:600;text-align:center}
+.slide .shown{font-size:11px;letter-spacing:1.5px;color:var(--green);min-height:15px}
+
+/* Chamfered boxes: the cut corners get a line drawn by the two gradients */
+section,fieldset.sourcebox{position:relative;border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px;
+clip-path:var(--chamfer);background:linear-gradient(135deg,transparent 9.2px,var(--line) 9.2px,var(--line) 10.4px,transparent 10.4px) top left/15px 15px no-repeat,
+linear-gradient(-45deg,transparent 9.2px,var(--line) 9.2px,var(--line) 10.4px,transparent 10.4px) bottom right/15px 15px no-repeat,var(--box);
+background-origin:border-box;margin:0;min-width:0}
+fieldset.sourcebox{--box:#000}
+fieldset.sourcebox legend{float:left;font-size:11px;letter-spacing:2.5px;color:var(--dim);padding:0;margin-bottom:2px}
+h2{margin:0;font-size:11px;letter-spacing:2.5px;color:var(--dim);font-weight:500;text-transform:uppercase}
+label,.label{font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}
+.hint{color:var(--dim);font-size:12px;line-height:1.45;font-weight:400}
+.credit{clear:both;margin-bottom:6px}
+.credit a{color:var(--cyan);text-decoration:none;border-bottom:1px solid currentColor}
+.dim{color:var(--dim)}
+input[type=text],input[type=number],input[type=password],input[type=time],select{width:100%;padding:10px;border:1px solid var(--line);
+border-radius:0;--lc:var(--line);background:var(--corners),#000;background-origin:border-box;color:var(--cyan);font:500 16px IT,sans-serif;clip-path:var(--chamfer-s)}
+input:focus,select:focus,button:focus-visible,.seg input:focus-visible+span{outline:2px solid var(--cyan);outline-offset:1px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 12px;font-size:14px;margin:0}
+.stats dt{color:var(--dim);text-transform:uppercase;font-size:13px;letter-spacing:.5px}
+.stats dd{margin:0;color:var(--cyan);text-transform:uppercase;overflow-wrap:anywhere}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px;text-transform:uppercase;letter-spacing:.5px}
+.row.dim{font-size:12px;letter-spacing:1.5px}
+#d-on{color:var(--green)}
+a{color:var(--cyan)}a:hover{color:#7ff3ff}
+button{min-height:44px;--lc:var(--cyan);background:var(--corners),#000;background-origin:border-box;color:var(--cyan);border:1px solid var(--cyan);border-radius:0;clip-path:var(--chamfer-s);
+font:600 12px IT,sans-serif;letter-spacing:1px;text-transform:uppercase;cursor:pointer;padding:0 6px}
+button:disabled{opacity:.45;cursor:default}
+button.primary,button.save{background:var(--cyan);color:#000;border:0}
+button.caution{color:var(--amber);border-color:var(--amber);--lc:var(--amber)}
+button.save{min-height:52px;font-weight:700;font-size:16px;letter-spacing:3px}
+.buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
+.seg label{display:block;letter-spacing:0;text-transform:none}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:flex;min-height:44px;align-items:center;justify-content:center;border:1px solid var(--line);clip-path:var(--chamfer-s);--lc:var(--line);background:var(--corners);background-origin:border-box;
+color:var(--white);cursor:pointer;text-transform:uppercase;font-size:13px;font-weight:600;letter-spacing:1px}
+.seg input:checked+span{box-shadow:inset 0 0 0 1px var(--green);border-color:var(--green);color:var(--green);--lc:var(--green)}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.toggle>.label{font-size:14px;color:var(--white)}
+.toggle .seg{grid-template-columns:repeat(2,56px)}
+.toggle .seg span{color:var(--off)}
+.toggle .seg .off:checked+span{box-shadow:inset 0 0 0 1px var(--white);border-color:var(--white);color:var(--white);--lc:var(--white)}
+.err{color:var(--amber);font-size:12px;text-transform:uppercase}
+.caution-text{color:var(--amber)}
+.banner{padding:10px 12px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;border:1px solid;clip-path:var(--chamfer-s);margin-top:14px}
+.banner.ok{color:var(--green)}.banner.caution{color:var(--amber)}.banner.fail{color:var(--red)}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;text-transform:none;letter-spacing:0;color:var(--white);
+border-bottom:1px solid #2b3036}
+.check input{width:20px;height:20px;accent-color:var(--green)}
+details summary{cursor:pointer;color:var(--dim);font-size:12px;letter-spacing:2px;min-height:24px}
+details[open] summary{margin-bottom:10px}
+footer{font-size:11px;color:var(--dim);text-align:center;text-transform:uppercase;font-weight:400}
+[hidden]{display:none!important}
+input[type=range]{width:100%;accent-color:var(--cyan)}
+output{color:var(--cyan)}
+main>.sub{margin:16px 0 0}

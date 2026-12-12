@@ -1,0 +1,12 @@
+# Installed by EPIC install.sh. Started by the settings page (Install update,
+# and the automatic update when it is turned on), so the update survives the
+# restart of epic.service. By hand: sudo epic-update
+[Unit]
+Description=EPIC viewer update from GitHub
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/epic-update
+TimeoutStartSec=30min
+Nice=10
