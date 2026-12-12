@@ -135,50 +135,27 @@ git -C "$VENDOR_DIR" -c advice.detachedHead=false checkout -q "$PIMORONI_COMMIT"
 ok "Pimoroni files in $VENDOR_DIR"
 
 info "Building device tree overlay"
-# Pimoroni's overlay drives the backlight (GPIO 19) with the on/off
-# "gpio-backlight" driver. Our copy uses "pwm-backlight" on the PWM block
-# instead (GPIO 19 = PWM1, given to the PWM block by the same overlay), so
-# the kernel itself offers brightness 0..100 in
-# /sys/class/backlight and nobody fights over the pin. The Zero W has no
-# analogue audio, so the PWM block is free.
+# Pimoroni's overlay gives the backlight pin (GPIO 19) to the kernel's on/off
+# "gpio-backlight" driver, which then overrides anyone else using the pin.
+# Our copy leaves that driver out, so the stock "pwm" overlay (config.txt
+# below) can give GPIO 19 to the PWM block (PWM1, Alt5; the Zero W has no
+# analogue audio using it) and the viewer dims through /sys/class/pwm.
+# The backlight node also applied the DPI pin setup (dpi18_pins); that moves
+# to the touch I2C node, which always loads.
 python3 - "$VENDOR_DIR/src/hyperpixel2r-overlay.dts" "$PREFIX/vendor/hyperpixel2r-epic.dts" <<'PYEOF'
 import re, sys
 s = open(sys.argv[1]).read()
-new, n = re.subn(r'compatible = "gpio-backlight";\s*gpios = <&gpio 19 0>;\s*default-on;',
-                 'compatible = "pwm-backlight";\n'
-                 '                pwms = <&pwm 1 1000000 0>;\n'
-                 '                brightness-levels = <0 100>;\n'
-                 '                num-interpolated-steps = <100>;\n'
-                 '                default-brightness-level = <100>;', s)
+new, n = re.subn(r"\n    fragment@1 \{.*?gpio-backlight.*?\n    \};\n", "\n", s, flags=re.S)
 if n != 1:
-    sys.exit("backlight node not found in Pimoroni's overlay")
-# Switch the PWM block on and give it GPIO 19 (PWM1, Alt5) in this same
-# overlay, rather than relying on a second dtoverlay=pwm line.
-pwm = """    fragment@5 {
-        target = <&gpio>;
-        __overlay__ {
-            epic_pwm_pins: epic_pwm_pins {
-                brcm,pins = <19>;
-                brcm,function = <2>;
-            };
-        };
-    };
-    fragment@6 {
-        target = <&pwm>;
-        __overlay__ {
-            pinctrl-names = "default";
-            pinctrl-0 = <&epic_pwm_pins>;
-            status = "okay";
-        };
-    };
-    __overrides__ {"""
-new, n = re.subn(r"    __overrides__ \{", lambda m: pwm, new)
+    sys.exit("backlight fragment not found in Pimoroni's overlay")
+new, n = re.subn(r'(compatible = "i2c-gpio";)',
+                 r'\1\n                pinctrl-names = "default";\n                pinctrl-0 = <&dpi18_pins>;', new)
 if n != 1:
-    sys.exit("__overrides__ not found in Pimoroni's overlay")
+    sys.exit("i2c-gpio node not found in Pimoroni's overlay")
 open(sys.argv[2], "w").write(new)
 PYEOF
 dtc -q -@ -I dts -O dtb -o "$OVERLAY_DIR/hyperpixel2r.dtbo" "$PREFIX/vendor/hyperpixel2r-epic.dts"
-ok "Installed $OVERLAY_DIR/hyperpixel2r.dtbo (backlight through pwm-backlight)"
+ok "Installed $OVERLAY_DIR/hyperpixel2r.dtbo (without gpio-backlight)"
 
 info "Installing panel init script and service"
 # A copy left by Pimoroni's own installer would run a second init; ours replaces it.
@@ -222,6 +199,7 @@ cat >> "$CONFIG" <<EOF
 $MARK_BEGIN
 [all]
 dtoverlay=hyperpixel2r
+dtoverlay=pwm,pin=19,func=2
 enable_dpi_lcd=1
 display_default_lcd=1
 dpi_group=2

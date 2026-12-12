@@ -27,6 +27,9 @@ CM_PASSWD = 0x5A000000
 CM_PWMCTL, CM_PWMDIV = 0xA0, 0xA4
 PWM_CTL, PWM_RNG2, PWM_DAT2 = 0x00, 0x20, 0x24
 GPSET0, GPCLR0 = 0x1C, 0x28
+PWM_CHANNEL = 1                       # GPIO 19 is PWM1
+PWM_DIR = f"/sys/class/pwm/pwmchip0/pwm{PWM_CHANNEL}"
+PWM_PERIOD_NS = 1000000               # 1 kHz
 PWEN2, MSEN2 = 1 << 8, 1 << 15
 RANGE = 1024
 CLOCK_DIV = 32            # 19.2 MHz / 32 / 1024: about 590 Hz, no visible flicker
@@ -51,14 +54,26 @@ class Backlight:
         self.level = None
         self.sysfs = None
         self.max = None
-        kernel_pwm = self._kernel_pwm()
-        if kernel_pwm:
-            # pwm-backlight from our overlay: the kernel dims, we only write a number.
-            self.sysfs, self.max = kernel_pwm
+        if self._sysfs_pwm():
+            # GPIO 19 belongs to the PWM block (dtoverlay=pwm,pin=19,func=2) and
+            # no kernel backlight driver claims it: dim through /sys/class/pwm.
             self.on_off = False
             self.mem = None
-            log.info("Backlight: kernel PWM through %s (0..%d)", self.sysfs, self.max)
+            log.info("Backlight: PWM through %s", PWM_DIR)
             return
+        if not dimming and not glob.glob("/sys/class/backlight/*") and os.path.isdir("/proc/device-tree"):
+            # No kernel backlight driver (our overlay leaves it out) and no
+            # /sys/class/pwm: GPIO 19 may sit in its PWM function with the PWM
+            # block off, which is dark. Make it a plain output, on.
+            try:
+                self._map()
+                self.mem = "gpio"
+                self.on_off = False
+                self._gpio_output()
+                log.warning("Backlight: no PWM in /sys/class/pwm; GPIO 19 on/off only")
+                return
+            except OSError as e:
+                log.warning("Backlight: cannot switch GPIO 19 on (%s)", e)
         if not dimming:
             # As PiZeroAirRadar: GPIO 19 stays with the kernel and the screen is on.
             # Only "screen off at night" switches it, through the kernel's own driver.
@@ -73,13 +88,7 @@ class Backlight:
             base = peripheral_base()
             if base not in (0x20000000, 0x3F000000):
                 raise OSError(f"peripheral base {base:#x} has a different PWM clock")
-            fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
-            try:
-                self.gpio = mmap.mmap(fd, 4096, offset=base + GPIO_OFF)
-                self.pwm = mmap.mmap(fd, 4096, offset=base + PWM_OFF)
-                self.clk = mmap.mmap(fd, 4096, offset=base + CLK_OFF)
-            finally:
-                os.close(fd)
+            self._map(base)
             self.mem = True
             self._kernel_on()
             if self._setup():
@@ -98,18 +107,44 @@ class Backlight:
             elif os.name == "posix" and os.path.exists("/proc/device-tree"):
                 log.warning("Backlight: no control (%s)", e)
 
+    def _map(self, base=None):
+        base = base or peripheral_base()
+        fd = os.open("/dev/mem", os.O_RDWR | getattr(os, "O_SYNC", 0))
+        try:
+            self.gpio = mmap.mmap(fd, 4096, offset=base + GPIO_OFF)
+            self.pwm = mmap.mmap(fd, 4096, offset=base + PWM_OFF)
+            self.clk = mmap.mmap(fd, 4096, offset=base + CLK_OFF)
+        finally:
+            os.close(fd)
+
+    def _sysfs_pwm(self):
+        """Export PWM1 (GPIO 19), set a 1 kHz period, full on, enable. False if
+        any step fails (then the other ways below are tried)."""
+        chip = "/sys/class/pwm/pwmchip0"
+        if not os.path.isdir(chip):
+            return False
+        try:
+            if not os.path.isdir(PWM_DIR):
+                with open(os.path.join(chip, "export"), "w") as f:
+                    f.write(str(PWM_CHANNEL))
+                for _ in range(50):         # udev makes the files writable shortly after
+                    if os.access(os.path.join(PWM_DIR, "period"), os.W_OK):
+                        break
+                    time.sleep(0.02)
+            self._pwm_write("duty_cycle", 0)            # must not exceed the period
+            self._pwm_write("period", PWM_PERIOD_NS)
+            self._pwm_write("duty_cycle", PWM_PERIOD_NS)
+            self._pwm_write("enable", 1)
+            self.max = PWM_PERIOD_NS
+            return True
+        except OSError as e:
+            log.warning("Backlight: /sys/class/pwm did not work (%s)", e)
+            return False
+
     @staticmethod
-    def _kernel_pwm():
-        """(brightness file, max) of a kernel backlight that can dim (max > 1)."""
-        for d in sorted(glob.glob("/sys/class/backlight/*")):
-            try:
-                with open(os.path.join(d, "max_brightness")) as f:
-                    top = int(f.read().strip())
-            except (OSError, ValueError):
-                continue
-            if top > 1:
-                return os.path.join(d, "brightness"), top
-        return None
+    def _pwm_write(name, value):
+        with open(os.path.join(PWM_DIR, name), "w") as f:
+            f.write(str(value))
 
     @staticmethod
     def _kernel_on():
@@ -184,8 +219,7 @@ class Backlight:
                 return
             self.level = percent
             try:
-                with open(self.sysfs, "w") as f:
-                    f.write(str(round(self.max * percent / 100)))
+                self._pwm_write("duty_cycle", round(self.max * percent / 100))
             except OSError as e:
                 log.warning("Cannot set the backlight: %s", e)
             return
@@ -234,7 +268,7 @@ def main():
     sudo PYTHONPATH=/opt/epic/app python3 -m epic.backlight"""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     b = Backlight(dimming=True)
-    mode = ("kernel PWM " + b.sysfs if b.max else
+    mode = ("PWM through " + PWM_DIR if b.max else
             {True: "PWM", "gpio": "GPIO on/off"}.get(b.mem, "sysfs on/off" if b.sysfs else "none"))
     print(f"Mode: {mode}")
     if b.mem:
