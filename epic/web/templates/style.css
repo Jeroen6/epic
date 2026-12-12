@@ -47,6 +47,8 @@ fieldset.sourcebox legend{float:left;font-size:11px;letter-spacing:2.5px;color:v
 h2{margin:0;font-size:11px;letter-spacing:2.5px;color:var(--dim);font-weight:500;text-transform:uppercase}
 label,.label{font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:var(--dim)}
 .hint{color:var(--dim);font-size:12px;line-height:1.45;font-weight:400}
+.credit{clear:both;margin-bottom:6px}
+.credit a{color:var(--cyan);text-decoration:none;border-bottom:1px solid currentColor}
 .dim{color:var(--dim)}
 input[type=text],input[type=number],input[type=password],input[type=time],select{width:100%;padding:10px;border:1px solid var(--line);
 border-radius:0;--lc:var(--line);background:var(--corners),#000;background-origin:border-box;color:var(--cyan);font:500 16px IT,sans-serif;clip-path:var(--chamfer-s)}

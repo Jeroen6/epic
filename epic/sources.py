@@ -329,6 +329,7 @@ class Source:
 
 class EarthSource(Source):
     kind = "earth"
+    MAX_EXTRA_DAYS = 10
     download_keys = ("source", "earth_collection", "earth_crop")
 
     @property
@@ -339,6 +340,33 @@ class EarthSource(Source):
     def picture_time(name):
         return earth_time(name)
 
+    def _earlier_days(self, collection, items, library):
+        """The API's default answer is only the latest day (about 10 to 20
+        pictures). When that and what is kept are fewer than keep (a cold
+        start, or after a long time off), add earlier days until there are
+        enough, at most MAX_EXTRA_DAYS of them."""
+        have = {m["image"] for m in items} | {n[:-4] for n in library.names()}
+        if len(have) >= self.keep:
+            return []
+        try:
+            dates = json.loads(http_get(f"{EPIC_URL}/api/{collection}/all"))
+            dates = sorted({d["date"] for d in dates if isinstance(d, dict) and d.get("date")}, reverse=True)
+        except (ValueError, TypeError, KeyError):
+            return []
+        latest = {m.get("date", "")[:10] for m in items}
+        extra = []
+        for day in [d for d in dates if d not in latest][:self.MAX_EXTRA_DAYS]:
+            try:
+                more = json.loads(http_get(f"{EPIC_URL}/api/{collection}/date/{day}"))
+            except ValueError:
+                continue
+            more = [m for m in more if isinstance(m, dict) and m.get("image") and m["image"] not in have]
+            extra += more
+            have |= {m["image"] for m in more}
+            if len(have) >= self.keep:
+                break
+        return extra
+
     def check(self, library, progress):
         collection = self.cfg["earth_collection"]
         try:
@@ -347,7 +375,9 @@ class EarthSource(Source):
             raise FetchError("EPIC API: not JSON") from None
         if not isinstance(items, list):
             raise FetchError("EPIC API: unexpected answer")
-        new = [m for m in items if isinstance(m, dict) and m.get("image") and not library.has(m["image"] + ".jpg")]
+        items = [m for m in items if isinstance(m, dict) and m.get("image")]
+        items += self._earlier_days(collection, items, library)
+        new = [m for m in items if not library.has(m["image"] + ".jpg")]
         # Newest first, and never more than will be kept.
         new.sort(key=lambda m: m["image"], reverse=True)
         new = new[:self.keep]

@@ -66,6 +66,8 @@ TEXTS = {
     "src_earth": "EARTH",
     "src_sun": "SUN",
     "h_earth": "EARTH: DSCOVR EPIC",
+    "credit_earth": "Pictures: NASA EPIC team, on NOAA's DSCOVR spacecraft",
+    "credit_sun": "Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams",
     "h_sun": "SUN: SOLAR DYNAMICS OBSERVATORY",
     "lbl_collection": "Colours",
     "col_natural": "NATURAL",

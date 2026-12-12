@@ -151,10 +151,12 @@ class Player:
         self.path = None           # the picture on screen
         self.next_at = 0.0
         self.playing = None        # paths still to play
+        self.picked = None         # chosen on the settings page, shown next
         self.ahead = (None, None)  # (path, surface) loaded for the next step
 
     def reset(self, now):
         self.files, self.version, self.path, self.playing = [], -1, None, None
+        self.picked = None
         self.ahead = (None, None)
         self.next_at = now + SPLASH_S
 
@@ -174,6 +176,8 @@ class Player:
         return pic
 
     def _following(self):
+        if self.picked:
+            return self.picked
         if self.playing:
             return self.playing[0]
         if not self.files:
@@ -190,6 +194,7 @@ class Player:
             self.next_at = now + 1.0
             return False
         path = self._following()
+        self.picked = None
         if self.playing:
             self.playing.pop(0)
             fade, wait = 0.0, cfg["play_frame_seconds"]
@@ -221,7 +226,8 @@ class Player:
     def show_path(self, path, now):
         """The settings page asked for this picture: show it next, then go on from there."""
         if path in self.files:
-            self.playing = [path]
+            self.playing = None
+            self.picked = path        # shown with the normal fade, unlike play
             self.next_at = now
 
     def next(self, now):

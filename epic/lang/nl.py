@@ -63,6 +63,8 @@ TEXTS = {
     "src_earth": "AARDE",
     "src_sun": "ZON",
     "h_earth": "AARDE: DSCOVR EPIC",
+    "credit_earth": "Foto's: NASA EPIC-team, aan boord van NOAA's DSCOVR",
+    "credit_sun": "Met dank aan NASA/SDO en de AIA-, EVE- en HMI-wetenschapsteams",
     "h_sun": "ZON: SOLAR DYNAMICS OBSERVATORY",
     "lbl_collection": "Kleuren",
     "col_natural": "NATUURLIJK",

@@ -136,6 +136,8 @@ def section_pictures(f):
     channels = [(c, t("ch_" + c)) for c in SUN_CHANNELS]
     earth = (f'<fieldset id="box-earth" class="sourcebox"{"" if cfg["source"] == "earth" else " hidden"}>'
              f'<legend>{t("h_earth")}</legend>'
+             f'<div class="hint credit">{t("credit_earth")} · '
+             f'<a href="https://epic.gsfc.nasa.gov/" target="_blank" rel="noopener">epic.gsfc.nasa.gov</a></div>'
              f'<div class="label">{t("lbl_collection")}</div>'
              + choice("earth_collection", [("natural", t("col_natural")), ("enhanced", t("col_enhanced"))],
                       cfg["earth_collection"])
@@ -147,6 +149,8 @@ def section_pictures(f):
              + f'</div><div class="hint">{t("hint_earth")}</div></fieldset>')
     sun = (f'<fieldset id="box-sun" class="sourcebox"{"" if cfg["source"] == "sun" else " hidden"}>'
            f'<legend>{t("h_sun")}</legend>'
+           f'<div class="hint credit">{t("credit_sun")} · '
+           f'<a href="https://sdo.gsfc.nasa.gov/" target="_blank" rel="noopener">sdo.gsfc.nasa.gov</a></div>'
            f'<label for="sun_channel">{t("lbl_channel")}</label>' + f.select("sun_channel", channels)
            + f'<div class="hint">{t("hint_channel")}</div>'
            + f'<div class="label">{t("lbl_resolution")}</div>'
